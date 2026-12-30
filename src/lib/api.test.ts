@@ -82,3 +82,15 @@ it('downloads PDFs through the authenticated backend rather than a public URL', 
     }),
   );
 });
+
+it('requests a server-side source refresh with the current session and no provider credentials', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(api.refreshSources()).resolves.toBeUndefined();
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining('/api/v1/purrse/sources/refresh'),
+    {
+      method: 'POST',
+      headers: { Authorization: 'Bearer current-supabase-token' },
+    },
+  );
+});

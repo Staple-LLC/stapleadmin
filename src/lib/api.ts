@@ -375,6 +375,21 @@ export interface ProjectSummary {
   unassignedExpenses: string;
 }
 export type Desk = 'engineering' | 'marketing' | 'operations' | 'chief';
+export interface OfficeSource {
+  id: 'posthog' | 'sentry' | 'mobile' | 'backend';
+  status:
+    | 'disconnected'
+    | 'pending'
+    | 'refreshing'
+    | 'ready'
+    | 'stale'
+    | 'error'
+    | 'denied'
+    | 'limited';
+  checkedAt: number | null;
+  updatedAt: number | null;
+  facts: string[];
+}
 export interface WorkRequest {
   desk: Desk;
   title: string;
@@ -419,13 +434,19 @@ export type WorkAction =
 
 export const api = {
   office: (signal: AbortSignal) =>
-    request<{ now: number; runs: { id: string }[]; workforce?: Workforce }>(
-      '/purrse/office',
-      {
-        signal,
-        cache: 'no-store',
-      },
-    ),
+    request<{
+      now: number;
+      runs: { id: string }[];
+      tasks?: string[];
+      preferences?: string[];
+      workforce?: Workforce;
+      sources?: OfficeSource[];
+    }>('/purrse/office', {
+      signal,
+      cache: 'no-store',
+    }),
+  refreshSources: () =>
+    request<void>('/purrse/sources/refresh', { method: 'POST' }),
   workforce: (action: WorkAction) =>
     request<void>('/purrse/workforce', {
       method: 'POST',

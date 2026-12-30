@@ -909,3 +909,112 @@ main {
 .schedule-list li > div {
   flex: 1 1 200px;
 }
+
+.sources h2 span {
+  font-size: 13px;
+  color: var(--dim);
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+.source-grid details {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #191425;
+  --signal: var(--coral);
+}
+.source-grid [data-source='ready'] {
+  --signal: var(--mint);
+}
+.source-grid [data-source='disconnected'] {
+  --signal: var(--muted);
+}
+.source-grid :is([data-source='pending'], [data-source='refreshing']) {
+  --signal: var(--blue);
+}
+.source-grid :is([data-source='limited'], [data-source='stale']) {
+  --signal: var(--yellow);
+}
+#workforce .source-grid summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  min-height: 50px;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  color: var(--cream);
+}
+.source-grid summary::-webkit-details-marker {
+  display: none;
+}
+.source-grid summary:hover {
+  background: #30273f;
+}
+.source-grid summary svg {
+  color: var(--dim);
+}
+.source-grid details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.source-grid b {
+  color: var(--signal);
+  font-size: 13px;
+  font-weight: 650;
+}
+.source-grid time {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.source-grid details > div {
+  border-top: 1px solid var(--line);
+  margin: 0 12px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.source-grid li {
+  margin-top: 5px;
+  padding-left: 14px;
+  position: relative;
+}
+.source-grid li::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 1px;
+  background: var(--mint);
+  width: 5px;
+  height: 5px;
+}
+.source-grid p {
+  margin: 0;
+}
+.source-grid time + p {
+  margin-top: 5px;
+}
+#workforce .source-help {
+  margin-top: 12px;
+  font-size: 13px;
+}
+@media (max-width: 810px) {
+  .source-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  #workforce .source-grid summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .source-grid b {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}

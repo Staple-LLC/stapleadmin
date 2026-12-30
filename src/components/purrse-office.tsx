@@ -2,6 +2,7 @@ import { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import TeamSources from './team-sources';
 import TeamBoard from './team-board';
 
 export default function PurrseOffice() {
@@ -18,8 +19,18 @@ export default function PurrseOffice() {
   });
   useEffect(() => {
     if (!office || (!isError && !data)) return;
+    // The animation needs activity and the legacy lists only.
+    const feed =
+      data && !isError
+        ? {
+            now: data.now,
+            runs: data.runs,
+            tasks: data.tasks,
+            preferences: data.preferences,
+          }
+        : null;
     frame.current?.contentWindow?.postMessage(
-      { type: 'office', feed: isError ? null : data },
+      { type: 'office', feed },
       window.location.origin,
     );
   }, [office, data, isError]);
@@ -55,17 +66,26 @@ export default function PurrseOffice() {
         data?.workforce &&
         !isError &&
         createPortal(
-          <TeamBoard
-            team={data.workforce}
-            runs={data.runs}
-            refresh={refetch}
-            viewRun={(id) =>
-              frame.current?.contentWindow?.postMessage(
-                { type: 'office-run', id },
-                window.location.origin,
-              )
-            }
-          />,
+          <>
+            {data.sources && data.sources.length > 0 && (
+              <TeamSources
+                sources={data.sources}
+                now={data.now}
+                refresh={refetch}
+              />
+            )}
+            <TeamBoard
+              team={data.workforce}
+              runs={data.runs}
+              refresh={refetch}
+              viewRun={(id) =>
+                frame.current?.contentWindow?.postMessage(
+                  { type: 'office-run', id },
+                  window.location.origin,
+                )
+              }
+            />
+          </>,
           slot,
         )}
     </>
