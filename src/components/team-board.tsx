@@ -1,10 +1,19 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CalendarClock, Plus, Pause, Play, Radio, X } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarClock,
+  Plus,
+  Pause,
+  Play,
+  Radio,
+  X,
+} from 'lucide-react';
 import {
   api,
   ApiError,
   type Desk,
+  type ReviewLesson,
   type TeamJob,
   type Workforce,
   type WorkAction,
@@ -80,13 +89,164 @@ function DeskOptions() {
 const issue = (error: unknown) => {
   if (error instanceof ApiError) {
     if (error.status === 400)
-      return 'Check the task title, desk and date. Keep sensitive details out of the title.';
+      return 'Check the task details and feedback. Keep private information out of both.';
     if (error.status === 403) return 'Only an owner can manage the team.';
     if (error.status === 409)
       return 'The task or queue has changed. Check its current status before trying again.';
   }
   return 'Couldn’t confirm the change. Check the task board before trying again.';
 };
+
+const decisions: Record<string, string> = {
+  approve: 'Approved internally',
+  reject: 'Rejected',
+  complete: 'Archived',
+  revise: 'Revision requested',
+  delegate: 'Delegated',
+  'issue-mobile': 'Mobile issue',
+  'issue-backend': 'Backend issue',
+  'draft-mobile': 'Mobile draft PR',
+  'draft-backend': 'Backend draft PR',
+};
+
+function ReviewLearning({
+  learning,
+  lessons = [],
+  busy,
+  submit,
+  notice,
+}: {
+  learning: boolean;
+  lessons?: ReviewLesson[];
+  busy: boolean;
+  submit: (a: WorkAction) => void;
+  notice: ReactNode;
+}) {
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const change = (action: WorkAction) => {
+    setConfirm(null);
+    submit(action);
+  };
+  return (
+    <section className="learning" aria-label="Automatic learning">
+      <div className="row shift-head">
+        <h2>
+          <BookOpen aria-hidden size={20} />
+          Automatic learning
+          <span className="schedule-state" data-ready={learning}>
+            {learning ? 'On' : 'Off'}
+          </span>
+        </h2>
+        {(learning || confirm !== 'enable') && (
+          <button
+            type="button"
+            className="subtle"
+            disabled={busy}
+            onClick={() =>
+              learning
+                ? change({ action: 'learning-off' })
+                : setConfirm('enable')
+            }
+          >
+            {learning ? 'Turn off learning' : 'Turn on learning'}
+          </button>
+        )}
+      </div>
+      <p>
+        {learning
+          ? 'Approvals, rejections and revision notes guide future drafts for up to 30 days. Agents still need evidence to verify results. They can also save preferences from WhatsApp.'
+          : 'Agents have stopped saving and using review lessons and learning new WhatsApp preferences. Existing lessons still expire after 30 days.'}
+      </p>
+      {!learning && confirm === 'enable' && (
+        <div className="actions learning-confirm">
+          <p>
+            Resume using unexpired lessons and learn from new reviews and
+            WhatsApp messages? Saved preferences stay until you remove them.
+          </p>
+          <button
+            className="subtle"
+            type="button"
+            onClick={() => setConfirm(null)}
+          >
+            Cancel
+          </button>
+          <button
+            className="accent"
+            type="button"
+            disabled={busy}
+            onClick={() => change({ action: 'learning-on' })}
+          >
+            Confirm learning
+          </button>
+        </div>
+      )}
+      <details>
+        <summary>Recent review lessons ({lessons.length})</summary>
+        {lessons.length ? (
+          <ul>
+            {lessons.map((lesson) => (
+              <li key={lesson.id} data-desk={lesson.desk}>
+                <div>
+                  <div className="actions">
+                    <strong>
+                      {desks[lesson.desk]} #{lesson.id}
+                    </strong>
+                    {decisions[lesson.decision] ?? lesson.decision}
+                    <time dateTime={new Date(lesson.updatedAt).toISOString()}>
+                      {time.format(lesson.updatedAt)} MYT
+                    </time>
+                  </div>
+                  <h3>{lesson.title}</h3>
+                  <p>
+                    {lesson.feedback || 'Decision only. No feedback added.'}
+                  </p>
+                </div>
+                {confirm === lesson.id ? (
+                  <div className="actions learning-confirm">
+                    <p>
+                      Forget this lesson? The task and its activity will stay in
+                      history.
+                    </p>
+                    <button
+                      className="subtle"
+                      type="button"
+                      onClick={() => setConfirm(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="accent"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        change({ action: 'forget-lesson', id: lesson.id })
+                      }
+                    >
+                      Confirm removal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="link"
+                    type="button"
+                    disabled={busy}
+                    aria-label={'Forget lesson for task #' + lesson.id}
+                    onClick={() => setConfirm(lesson.id)}
+                  >
+                    Forget lesson
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No review lessons saved yet.</p>
+        )}
+      </details>
+      {notice}
+    </section>
+  );
+}
 
 const choices = {
   approve: 'Approve internally',
@@ -101,11 +261,13 @@ const choices = {
 function DecisionPanel({
   job,
   github,
+  learning,
   busy,
   submit,
 }: {
   job: TeamJob;
   github: boolean;
+  learning?: boolean;
   busy: boolean;
   submit: (a: WorkAction) => void;
 }) {
@@ -114,6 +276,8 @@ function DecisionPanel({
   const [desk, setDesk] = useState<Desk>('engineering');
   const external = choice.includes('-');
   const follow = choice === 'revise' || choice === 'delegate';
+  const optionalFeedback =
+    learning && (choice === 'approve' || choice === 'reject');
   const repo = choice.endsWith('mobile') ? 'purrse' : 'purrse-backend';
   const allowed = github && job.desk === 'engineering';
   return (
@@ -125,7 +289,9 @@ function DecisionPanel({
         submit({
           action: choice,
           id: job.id,
-          ...(follow ? { title: feedback.trim() } : {}),
+          ...((follow || optionalFeedback) && feedback.trim()
+            ? { title: feedback.trim() }
+            : {}),
           ...(choice === 'delegate' ? { desk } : {}),
         });
       }}
@@ -134,7 +300,10 @@ function DecisionPanel({
         Review decision
         <select
           value={choice}
-          onChange={(e) => setChoice(e.target.value as keyof typeof choices)}
+          onChange={(e) => {
+            setChoice(e.target.value as keyof typeof choices);
+            setFeedback('');
+          }}
         >
           {Object.entries(choices).map(([id, name]) =>
             !id.includes('-') || allowed ? (
@@ -156,17 +325,29 @@ function DecisionPanel({
           </select>
         </label>
       )}
-      {follow && (
+      {(follow || optionalFeedback) && (
         <label className="title-field">
-          Instructions
+          {follow ? 'Instructions' : 'Feedback (optional)'}
           <input
-            required
+            required={follow}
             maxLength={240}
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
-            placeholder="What should the team change or do next?"
+            placeholder={
+              follow
+                ? 'What should the team change or do next?'
+                : choice === 'approve'
+                  ? 'What worked well?'
+                  : 'What should the team avoid?'
+            }
           />
         </label>
+      )}
+      {learning && (optionalFeedback || choice === 'revise') && (
+        <small className="title-field">
+          This decision can guide future drafts for up to 30 days. Leave out
+          private details.
+        </small>
       )}
       <p className="title-field">
         {external ? (
@@ -184,7 +365,7 @@ function DecisionPanel({
         ) : choice === 'reject' ? (
           'Closes this proposal as rejected.'
         ) : (
-          'Saves this report as approved in Completed. Nothing is shared externally.'
+          'Saves this report as approved in Completed. No GitHub action will run.'
         )}
       </p>
       {job.desk === 'engineering' && !github && (
@@ -209,6 +390,9 @@ function DecisionPanel({
 
 const queuedGitHub = 'GitHub action queued. Check delivery in Completed.';
 const success = {
+  'learning-on': 'Automatic learning turned on.',
+  'learning-off': 'Automatic learning turned off.',
+  'forget-lesson': 'Review lesson removed.',
   approve: 'Approved internally.',
   reject: 'Proposal rejected.',
   revise: 'Revision queued.',
@@ -252,6 +436,15 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
     },
   });
   const busy = isPending || !available;
+  const learningChange =
+    variables?.action === 'learning-off' ||
+    variables?.action === 'learning-on' ||
+    variables?.action === 'forget-lesson';
+  const notice = error ? (
+    <p role="alert">{issue(error)}</p>
+  ) : (
+    isSuccess && <p role="status">{success[variables.action]}</p>
+  );
   const runIds = new Set(runs.map((run) => run.id));
   const visible = jobs.filter(
     (job) =>
@@ -364,6 +557,15 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
           </div>
         </div>
       </section>
+      {typeof team.learning === 'boolean' && (
+        <ReviewLearning
+          learning={team.learning}
+          lessons={team.lessons}
+          busy={isPending}
+          submit={mutate}
+          notice={learningChange && notice}
+        />
+      )}
       <section className="queue" aria-label="Task board">
         <div className="row shift-head">
           <h2>Task board</h2>
@@ -470,8 +672,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
             </div>
           </form>
         )}
-        {error && <p role="alert">{issue(error)}</p>}
-        {isSuccess && <p role="status">{success[variables.action]}</p>}
+        {!learningChange && notice}
         <div className="filters">
           <select
             aria-label="Filter task status"
@@ -539,19 +740,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                   </p>
                   {job.decision && (
                     <p className="job-meta">
-                      {(
-                        {
-                          approve: 'Approved internally',
-                          reject: 'Rejected',
-                          complete: 'Archived',
-                          revise: 'Revision requested',
-                          delegate: 'Delegated',
-                          'issue-mobile': 'Mobile issue',
-                          'issue-backend': 'Backend issue',
-                          'draft-mobile': 'Mobile draft PR',
-                          'draft-backend': 'Backend draft PR',
-                        } as Record<string, string>
-                      )[job.decision] ?? job.decision}
+                      {decisions[job.decision] ?? job.decision}
                       {job.followup && ' · Next task #' + job.followup}
                       {job.delivery && ' · GitHub ' + job.delivery}
                       {job.githubNumber && (
@@ -594,6 +783,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                         <DecisionPanel
                           job={job}
                           github={!!team.github && enabled && available}
+                          learning={team.learning}
                           busy={isPending}
                           submit={mutate}
                         />

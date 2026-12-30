@@ -910,6 +910,54 @@ main {
   flex: 1 1 200px;
 }
 
+.learning .shift-head {
+  margin-bottom: 6px;
+}
+.learning details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 6px;
+}
+.learning summary {
+  color: var(--mint);
+  font-weight: 650;
+}
+.learning li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: center;
+  padding: 12px 0;
+}
+.learning li + li {
+  border-top: 1px solid var(--line);
+}
+.learning li > div:first-child {
+  flex: 1 1 300px;
+}
+.learning time {
+  font-size: 12px;
+}
+.learning h3 {
+  font-size: 15px;
+  margin: 4px 0 2px;
+}
+.learning-confirm {
+  background: #191425;
+  border-radius: 10px;
+  margin-top: 8px;
+  padding: 12px;
+  width: 100%;
+}
+.learning-confirm p {
+  flex: 1 1 280px;
+}
+.jobs .reason {
+  background: #ff947810;
+  border-left: 3px solid var(--coral);
+  padding: 8px 12px;
+}
+
 .sources h2 span {
   font-size: 13px;
   color: var(--dim);

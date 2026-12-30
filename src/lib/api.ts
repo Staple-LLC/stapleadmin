@@ -415,8 +415,18 @@ export interface TeamJob extends WorkRequest {
   reason: string | null;
   updatedAt: number;
 }
+export interface ReviewLesson {
+  id: string;
+  desk: Desk;
+  decision: string;
+  title: string;
+  feedback: string;
+  updatedAt: number;
+}
 export interface Workforce {
   github?: boolean;
+  learning?: boolean;
+  lessons?: ReviewLesson[];
   available: boolean;
   enabled: boolean;
   budget: {
@@ -447,9 +457,9 @@ export type WorkAction =
       title?: string;
       desk?: Desk;
     }
-  | { action: 'pause' | 'resume' }
+  | { action: 'pause' | 'resume' | 'learning-on' | 'learning-off' }
   | ({ action: 'create' } & WorkRequest)
-  | { action: 'queue' | 'complete'; id: string };
+  | { action: 'queue' | 'complete' | 'forget-lesson'; id: string };
 
 export const api = {
   office: (signal: AbortSignal) =>

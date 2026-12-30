@@ -165,11 +165,12 @@ it('explains that blocked work needs a retry and still allows pausing', async ()
   await screen.findByText('New automated work paused.');
   expect(action).toHaveBeenCalledWith({ action: 'pause' });
 });
-function proposal(github = false) {
+function proposal(github = false, learning?: boolean) {
   mount({
     ...example,
     enabled: true,
     github,
+    learning,
     jobs: [
       {
         ...example.jobs[0],
@@ -233,4 +234,118 @@ it('links a completed GitHub delivery to the intended repository', () => {
   expect(
     screen.getByRole('link', { name: 'View #31' }).getAttribute('href'),
   ).toBe('https://github.com/Staple-LLC/purrse/issues/31');
+});
+it.each([
+  ['approve', 'Approve internally', 'Approved internally.'],
+  ['reject', 'Reject', 'Proposal rejected.'],
+])(
+  'sends optional, bounded feedback for %s',
+  async (decision, label, status) => {
+    proposal(false, true);
+    fireEvent.change(screen.getByLabelText('Review decision'), {
+      target: { value: decision },
+    });
+    const field = screen.getByLabelText('Feedback (optional)');
+    expect(field.getAttribute('maxlength')).toBe('240');
+    expect(field.hasAttribute('required')).toBe(false);
+    fireEvent.change(field, { target: { value: '  Be specific  ' } });
+    click(label);
+    await screen.findByText(status);
+    expect(action).toHaveBeenCalledWith({
+      action: decision,
+      id: '1',
+      title: 'Be specific',
+    });
+  },
+);
+it('keeps optional feedback out of GitHub requests', async () => {
+  proposal(true, true);
+  fireEvent.change(screen.getByLabelText('Feedback (optional)'), {
+    target: { value: 'Shorter please' },
+  });
+  fireEvent.change(screen.getByLabelText('Review decision'), {
+    target: { value: 'issue-mobile' },
+  });
+  expect(screen.queryByLabelText('Feedback (optional)')).toBeNull();
+  click('Approve & execute');
+  await screen.findByText(/GitHub action queued/);
+  expect(action).toHaveBeenCalledWith({ action: 'issue-mobile', id: '1' });
+});
+it('keeps approval available without capturing feedback while learning is off', async () => {
+  proposal(false, false);
+  expect(screen.queryByLabelText('Feedback (optional)')).toBeNull();
+  click('Approve internally');
+  await screen.findByText('Approved internally.');
+  expect(action).toHaveBeenCalledWith({ action: 'approve', id: '1' });
+});
+it('turns learning off without pausing work', async () => {
+  const { refresh } = mount({ ...example, learning: true });
+  click('Turn off learning');
+  await screen.findByText('Automatic learning turned off.');
+  expect(action).toHaveBeenCalledWith({ action: 'learning-off' });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+it('requires confirmation before enabling automatic learning', async () => {
+  mount({ ...example, learning: false });
+  click('Turn on learning');
+  expect(screen.getByText(/WhatsApp messages/)).toBeTruthy();
+  click('Cancel');
+  expect(action).not.toHaveBeenCalled();
+  click('Turn on learning');
+  click('Confirm learning');
+  await screen.findByText('Automatic learning turned on.');
+  expect(action).toHaveBeenCalledWith({ action: 'learning-on' });
+});
+it('can request a revision when learning is off', async () => {
+  proposal(false, false);
+  fireEvent.change(screen.getByLabelText('Review decision'), {
+    target: { value: 'revise' },
+  });
+  const field = screen.getByLabelText('Instructions');
+  expect(field.hasAttribute('required')).toBe(true);
+  fireEvent.change(field, { target: { value: 'Check the timeframe.' } });
+  click('Request changes');
+  await screen.findByText('Revision queued.');
+  expect(action).toHaveBeenCalledWith({
+    action: 'revise',
+    id: '1',
+    title: 'Check the timeframe.',
+  });
+});
+it('omits the controls when the dashboard connects to an earlier release', () => {
+  proposal();
+  expect(
+    screen.queryByRole('region', { name: 'Automatic learning' }),
+  ).toBeNull();
+  expect(screen.queryByLabelText('Feedback (optional)')).toBeNull();
+});
+it('shows decision-only lessons, renders feedback as text, and removes only the confirmed lesson', async () => {
+  const lesson = {
+    id: '8',
+    desk: 'operations' as const,
+    decision: 'reject',
+    title: 'Audit review',
+    feedback: '<em>Avoid speculation</em>',
+    updatedAt: at,
+  };
+  const { refresh } = mount({
+    ...example,
+    learning: false,
+    lessons: [
+      lesson,
+      { ...lesson, id: '9', decision: 'approve', feedback: '' },
+    ],
+  });
+  fireEvent.click(screen.getByText('Recent review lessons (2)'));
+  expect(screen.getByText('<em>Avoid speculation</em>')).toBeTruthy();
+  expect(screen.getByText(/Decision only/)).toBeTruthy();
+  click('Forget lesson for task #9');
+  click('Cancel');
+  expect(action).not.toHaveBeenCalled();
+  click('Forget lesson for task #8');
+  click('Confirm removal');
+  await screen.findByText('Review lesson removed.');
+  expect(action).toHaveBeenCalledWith({ action: 'forget-lesson', id: '8' });
+  expect(action).toHaveBeenCalledOnce();
+  expect(refresh).toHaveBeenCalledOnce();
 });
