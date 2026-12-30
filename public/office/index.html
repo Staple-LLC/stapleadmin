@@ -4,7 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Purrse HQ · Agent office</title>
+    <link rel="icon" href="./art/kaya.png" />
     <link rel="stylesheet" href="./office.css" />
+    <script defer src="./studio.js"></script>
     <script defer src="./office.js"></script>
   </head>
   <body>
@@ -21,13 +23,28 @@
           <span id="link" role="status">Connecting</span><time id="now"></time>
         </div>
       </header>
+      <section id="mac-qa" hidden>
+        <div class="qa-row">
+          <canvas width="108" height="90" aria-hidden="true"></canvas>
+          <div>
+            <strong>QA Tester · Mac</strong>
+            <div id="qa-phase" role="status"></div>
+            <small id="qa-time"></small>
+          </div>
+        </div>
+        <details hidden>
+          <summary>Test screenshots and findings</summary>
+          <div id="qa-gallery"></div>
+          <p id="qa-review"></p>
+        </details>
+      </section>
       <div class="layout">
         <section class="studio" aria-label="Team office">
           <div class="scene">
             <canvas
               class="stage"
-              width="400"
-              height="298"
+              width="432"
+              height="344"
               aria-hidden="true"
             ></canvas>
           </div>
@@ -37,7 +54,10 @@
               <p id="info">Loading cloud activity</p>
               <p id="latest" hidden></p>
             </div>
-            <button type="button" id="replay" disabled>Replay</button>
+            <div class="playback">
+              <button type="button" id="demo">Preview team</button>
+              <button type="button" id="replay" disabled>Replay</button>
+            </div>
           </div>
           <div id="progress" hidden><div></div></div>
         </section>
@@ -51,6 +71,7 @@
               <option value="">Follow latest</option>
             </select>
           </div>
+          <div id="filters" role="group" aria-label="Message filters"></div>
           <div
             id="log"
             aria-label="Activity, newest first"
@@ -83,13 +104,20 @@
       </details>
       <footer>
         <details>
-          <summary>How to watch a briefing</summary>
+          <summary>How to watch the team</summary>
           <p>
             Ask Purrse a question on WhatsApp or try “daily briefing”. Follow
             latest shows live assignments and recent conversations. Select a
             conversation and press Replay to see the recorded handoffs at a
-            faster pace. Walking is decorative. Typing and envelopes follow
-            recorded activity.
+            faster pace. The screens light up and hands move while an assignment
+            is active.
+          </p>
+          <p>
+            On a new Engineering task, choose “Bring in three specialists” to
+            request a Backend, Frontend and QA review. They leave after
+            reporting back. Select their names in the conversation to read their
+            reports. Preview team plays a local example without using any AI
+            allowance.
           </p>
           <p>
             Replies marked accepted were submitted to Twilio. Delivery to your

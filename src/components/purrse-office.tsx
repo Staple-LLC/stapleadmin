@@ -17,6 +17,24 @@ export default function PurrseOffice() {
     gcTime: 0,
     retry: false,
   });
+  const tester = useQuery({
+    queryKey: ['purrse-qa'],
+    enabled: !!data && !isError,
+    queryFn: ({ signal }) => api.qaStatus(signal),
+    refetchInterval: 10000,
+    gcTime: 0,
+    retry: false,
+  });
+  useEffect(() => {
+    if (office)
+      frame.current?.contentWindow?.postMessage(
+        {
+          type: 'qa-status',
+          tester: isError || tester.isError ? null : tester.data?.tester,
+        },
+        location.origin,
+      );
+  }, [office, isError, tester.data, tester.isError]);
   useEffect(() => {
     if (!office || (!isError && !data)) return;
     // The animation needs activity and the legacy lists only.

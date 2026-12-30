@@ -504,6 +504,8 @@ export type WorkAction =
   | { action: 'queue' | 'complete' | 'forget-lesson'; id: string };
 
 export const api = {
+  qaStatus: (signal: AbortSignal) =>
+    request<{ tester?: unknown }>('/purrse/qa', { signal, cache: 'no-store' }),
   office: (signal: AbortSignal) =>
     request<{
       now: number;
