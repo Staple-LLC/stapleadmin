@@ -12,7 +12,7 @@ export const supabase =
           autoRefreshToken: true,
           detectSessionInUrl: true,
           storage: window.localStorage,
-          storageKey: 'staple-os-auth',
+          storageKey: `staple-os-auth:${new URL(url).hostname}`,
           flowType: 'pkce',
         },
       })

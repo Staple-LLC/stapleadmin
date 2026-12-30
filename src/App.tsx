@@ -252,9 +252,7 @@ function PasswordReset({ onComplete }: { onComplete: () => void }) {
       <div className="login-form">
         <form onSubmit={submit}>
           <h2>Set your password</h2>
-          <p className="muted">
-            This updates your shared Staple account for OS and CMS.
-          </p>
+          <p className="muted">This changes your Staple OS password only.</p>
           <label>
             New password
             <input
@@ -352,7 +350,7 @@ function Login({ initialError }: { initialError: unknown }) {
           <p className="muted">
             {reset
               ? 'We’ll email you a link to choose a new password.'
-              : 'Sign in with the same account you use for Staple CMS.'}
+              : 'Sign in with your Staple OS email and password.'}
           </p>
           <label>
             Email address
