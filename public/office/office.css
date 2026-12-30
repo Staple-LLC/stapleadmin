@@ -573,3 +573,26 @@ main {
   width: 15%;
   height: 16%;
 }
+#board {
+  margin: 16px 0;
+  padding: 16px;
+  background: #211c32;
+  color: #eeeaf8;
+  border: 1px solid #49405e;
+  border-radius: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#board summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#board p,
+#board li {
+  font-size: 14px;
+  color: #d4cde4;
+}
+#board h3 {
+  font-size: 15px;
+  color: #ffcf98;
+}

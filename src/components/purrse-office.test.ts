@@ -30,6 +30,8 @@ it('follows cloud handoffs, filters desks, replays, and clears private history o
   ];
   const feed = {
     now: at,
+    tasks: ['#1 Marketing · Kaya launch'],
+    preferences: ['#2 Kaya <b>style</b>'],
     runs: [
       {
         id: '1',
@@ -53,6 +55,10 @@ it('follows cloud handoffs, filters desks, replays, and clears private history o
   update(feed, 'https://other.invalid');
   expect(document.querySelectorAll('article')).toHaveLength(0);
   update(feed);
+  expect(document.querySelector('#tasks')?.textContent).toContain(
+    'Kaya launch',
+  );
+  expect(document.querySelector('#preferences b')).toBeNull();
   expect(document.querySelectorAll('article')).toHaveLength(4);
   expect(document.querySelector('article b')).toBeNull();
   expect(document.querySelector('#log')?.textContent).toContain('<b>Kaya</b>');

@@ -496,7 +496,7 @@ const labelsByKind = {
   tool: 'Tool activity',
   message: 'Message received',
   finish: 'Finished work',
-  stopped: 'Run interrupted',
+  stopped: 'Step interrupted',
   report: 'Report received',
   brief: 'Reply prepared',
 };
@@ -729,7 +729,14 @@ function render() {
       'daily limit': 'Daily limit reached',
       'review failed': 'Review failed',
     }[r.outcome];
-    if (outcome) $('#info').textContent = runDate(r.start) + ' · ' + outcome;
+    const interrupted = events.some((e) => e.kind === 'stopped');
+    const summary = interrupted
+      ? reports
+        ? 'Some steps interrupted · '
+        : 'No reports · '
+      : '';
+    if (outcome)
+      $('#info').textContent = runDate(r.start) + ' · ' + summary + outcome;
   }
   play.disabled = !r || !online || r.status === 'active' || r.events.length < 2;
   play.textContent = replay ? 'End replay' : 'Replay';
@@ -846,6 +853,18 @@ window.addEventListener('message', (event) => {
     event.data?.type !== 'office'
   )
     return;
+  for (const field of ['tasks', 'preferences']) {
+    const el = $('#' + field);
+    const items = event.data.feed?.[field] ?? [];
+    const lines = items.length
+      ? items
+      : [event.data.feed ? 'None yet' : 'Offline'];
+    if (
+      JSON.stringify([...el.children].map((li) => li.textContent)) !==
+      JSON.stringify(lines)
+    )
+      el.replaceChildren(...lines.map((line) => node('li', line)));
+  }
   if (event.data.feed) {
     sync(event.data.feed);
     return;
