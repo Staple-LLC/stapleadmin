@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, it, expect, vi } from 'vitest';
-import type { Workforce } from '../lib/api';
+import type { CodeRun, TeamJob, Workforce } from '../lib/api';
 import TeamBoard from './team-board';
 
 const action = vi.hoisted(() => vi.fn());
@@ -72,17 +72,23 @@ const example: Workforce = {
 function mount(team = example) {
   const refresh = vi.fn().mockResolvedValue(null),
     viewRun = vi.fn();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const board = (team: Workforce) => (
+    <QueryClientProvider client={client}>
       <TeamBoard
         team={team}
         runs={[{ id: 'job-3' }]}
         refresh={refresh}
         viewRun={viewRun}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { refresh, viewRun };
+  const { rerender } = render(board(team));
+  return {
+    refresh,
+    viewRun,
+    update: (next: Workforce) => rerender(board(next)),
+  };
 }
 afterEach(() => {
   cleanup();
@@ -314,6 +320,8 @@ it('can request a revision when learning is off', async () => {
 });
 it('omits the controls when the dashboard connects to an earlier release', () => {
   proposal();
+  expect(screen.queryByText('Prepare a code change')).toBeNull();
+  expect(screen.queryByText(/Code changes need/)).toBeNull();
   expect(
     screen.queryByRole('region', { name: 'Automatic learning' }),
   ).toBeNull();
@@ -348,4 +356,228 @@ it('shows decision-only lessons, renders feedback as text, and removes only the 
   expect(action).toHaveBeenCalledWith({ action: 'forget-lesson', id: '8' });
   expect(action).toHaveBeenCalledOnce();
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+const task: TeamJob = {
+  ...example.jobs[0],
+  desk: 'engineering',
+  state: 'approval',
+  title: 'Improve labels',
+  result: 'Clarify the date format.',
+};
+const mobile = { repo: 'mobile', path: 'src/date.ts' } as const;
+const backend = { repo: 'backend', path: 'src/date.ts' } as const;
+const coding: Workforce = {
+  ...example,
+  enabled: true,
+  github: true,
+  coding: true,
+  targets: [mobile, backend],
+  jobs: [task],
+};
+const passed: CodeRun = {
+  ...backend,
+  status: 'passed',
+  baseSha: 'a'.repeat(40),
+  commitSha: 'b'.repeat(40),
+  runId: '74',
+  prNumber: null,
+  reason: null,
+};
+const withRun = (changes: Partial<CodeRun>): Workforce => ({
+  ...coding,
+  jobs: [{ ...task, code: { ...passed, ...changes } }],
+});
+const openCode = () => {
+  fireEvent.click(screen.getByText('Read report & decide'));
+  fireEvent.click(screen.getByText('Prepare a code change'));
+  return screen.getByLabelText(/File to change/) as HTMLSelectElement;
+};
+
+it.each([mobile, backend])(
+  'requests permission for exactly one $repo file separately from internal and GitHub decisions',
+  async ({ repo, path }) => {
+    const { refresh } = mount(coding);
+    const field = openCode();
+    expect(field.value).toBe('');
+    expect(screen.queryByText('Confirm & run checks')).toBeNull();
+    expect(screen.getByText('Create mobile issue')).toBeTruthy();
+    fireEvent.change(field, { target: { value: repo + ':' + path } });
+    expect(
+      screen.getByText(
+        'Staple-LLC/purrse' + (repo === 'mobile' ? '' : '-backend'),
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Share this file, the task and its report with OpenAI and reserve \$0.01/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('purrse-hq/code-1')).toBeTruthy();
+    expect(action).not.toHaveBeenCalled();
+    click('Confirm & run checks');
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(action).toHaveBeenCalledWith({
+      action: 'code-' + repo,
+      id: task.id,
+      title: path,
+    });
+    expect(action).toHaveBeenCalledOnce();
+  },
+);
+
+it('rechecks the selected file against the latest targets and never substitutes another repository', () => {
+  const { update } = mount(coding);
+  const field = openCode();
+  fireEvent.change(field, { target: { value: 'mobile:' + mobile.path } });
+  update({ ...coding, targets: [backend] });
+  expect(field.value).toBe('');
+  expect(screen.queryByText('Confirm & run checks')).toBeNull();
+  fireEvent.submit(field.form!);
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('limits code requests to owner-assigned Engineering proposals awaiting review', () => {
+  const { update } = mount(coding);
+  for (const change of [
+    { source: 'schedule' },
+    { desk: 'marketing' },
+    { state: 'review' },
+    { decision: 'approve' },
+    { result: null },
+  ] as Partial<TeamJob>[]) {
+    update({ ...coding, jobs: [{ ...task, ...change }] });
+    expect(screen.queryByText('Prepare a code change')).toBeNull();
+  }
+});
+
+it('explains unavailable coding and keeps report decisions available', () => {
+  const { update } = mount({ ...coding, coding: false });
+  fireEvent.click(screen.getByText('Read report & decide'));
+  expect(screen.getByText(/dedicated GitHub key/)).toBeTruthy();
+  update({ ...coding, enabled: false });
+  expect(screen.getByText(/Resume the team schedule/)).toBeTruthy();
+  update({ ...coding, available: false });
+  expect(screen.getByText(/team is offline/)).toBeTruthy();
+  update({ ...coding, targets: [] });
+  expect(screen.getByText(/No files are enabled/)).toBeTruthy();
+  expect(screen.queryByText('Prepare a code change')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Approve internally' }),
+  ).toBeTruthy();
+});
+
+it.each(['queued', 'preparing', 'testing', 'requested', 'opening'] as const)(
+  'locks review and completion while code is %s',
+  async (status) => {
+    const { update } = mount(withRun({ status }));
+    expect(screen.queryByText(/awaiting your review/)).toBeNull();
+    expect(screen.queryByLabelText('Review decision')).toBeNull();
+    expect(screen.queryByText('Mark complete')).toBeNull();
+    expect(screen.queryByText('Open draft PR')).toBeNull();
+    expect(screen.queryByText('Prepare a code change')).toBeNull();
+    if (status === 'queued' || status === 'requested') {
+      click(
+        status === 'queued' ? 'Cancel queued change' : 'Cancel queued draft',
+      );
+      await screen.findByText('Queued request cancelled.');
+      expect(action).toHaveBeenCalledWith({
+        action: 'code-cancel',
+        id: task.id,
+      });
+      if (status === 'requested') {
+        update(withRun({ status: 'passed' }));
+        expect(screen.getByText('Open draft PR')).toBeTruthy();
+        expect(screen.getByText('View diff')).toBeTruthy();
+      }
+    } else {
+      expect(screen.queryByText(/Cancel queued/)).toBeNull();
+    }
+  },
+);
+
+it.each(['passed', 'cancelled', 'failed', 'unconfirmed'] as const)(
+  'restores internal decisions after code is %s without allowing repeat writes',
+  (status) => {
+    mount(withRun({ status }));
+    fireEvent.click(screen.getByText('Read report & decide'));
+    const decisions = screen.getByLabelText(
+      'Review decision',
+    ) as HTMLSelectElement;
+    expect([...decisions.options].map((option) => option.value)).toEqual([
+      'approve',
+      'revise',
+      'reject',
+    ]);
+    expect(screen.getByText('Mark complete')).toBeTruthy();
+    expect(screen.queryByText('Prepare a code change')).toBeNull();
+    if (status !== 'passed')
+      expect(screen.queryByText('Open draft PR')).toBeNull();
+  },
+);
+
+it('links the exact tested diff and checks, then requires separate confirmation for the draft PR', async () => {
+  const { update } = mount(withRun({}));
+  const url = 'https://github.com/Staple-LLC/purrse-backend';
+  expect(screen.getByText('View diff').getAttribute('href')).toBe(
+    url + '/compare/' + passed.baseSha + '...' + passed.commitSha,
+  );
+  expect(screen.getByText('View checks').getAttribute('href')).toBe(
+    url + '/actions/runs/74',
+  );
+  click('Open draft PR');
+  click('Cancel');
+  click('Open draft PR');
+  update({ ...withRun({}), enabled: false });
+  expect(screen.queryByText('Confirm draft PR')).toBeNull();
+  update({ ...withRun({}), coding: false });
+  expect(screen.queryByText('Open draft PR')).toBeNull();
+  update(withRun({ commitSha: 'c'.repeat(40) }));
+  expect(screen.queryByText('Confirm draft PR')).toBeNull();
+  click('Open draft PR');
+  expect(action).not.toHaveBeenCalled();
+  click('Confirm draft PR');
+  await screen.findByText(/Draft PR queued. Check Completed/);
+  expect(action).toHaveBeenCalledOnce();
+  expect(action).toHaveBeenCalledWith({ action: 'code-draft', id: task.id });
+});
+
+it('shows the draft in Completed and never treats it as a GitHub issue', () => {
+  mount({
+    ...coding,
+    jobs: [
+      {
+        ...task,
+        state: 'completed',
+        decision: 'code-draft',
+        githubNumber: '14',
+        code: { ...passed, ...mobile, status: 'draft', prNumber: '14' },
+      },
+    ],
+  });
+  fireEvent.change(screen.getByLabelText('Filter task status'), {
+    target: { value: 'completed' },
+  });
+  expect(screen.getByText('Draft PR #14').getAttribute('href')).toBe(
+    'https://github.com/Staple-LLC/purrse/pull/14',
+  );
+  expect(screen.queryByText('View #14')).toBeNull();
+  expect(screen.queryByText('Open draft PR')).toBeNull();
+});
+
+it('rejects malformed GitHub identifiers and renders failure details as plain text', () => {
+  const { update } = mount(
+    withRun({ baseSha: 'main', runId: '../../', prNumber: '3#other' }),
+  );
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByText('Open draft PR')).toBeNull();
+  update(
+    withRun({
+      repo: 'other' as CodeRun['repo'],
+      status: 'unconfirmed',
+      reason: '<i>Check status</i>',
+    }),
+  );
+  expect(screen.getByText('<i>Check status</i>')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
 });

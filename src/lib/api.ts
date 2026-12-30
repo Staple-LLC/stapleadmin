@@ -396,7 +396,30 @@ export interface WorkRequest {
   priority: 'high' | 'normal' | 'low';
   due: string | null;
 }
+export interface CodeTarget {
+  repo: 'mobile' | 'backend';
+  path: string;
+}
+export interface CodeRun extends CodeTarget {
+  status:
+    | 'queued'
+    | 'preparing'
+    | 'testing'
+    | 'passed'
+    | 'requested'
+    | 'opening'
+    | 'draft'
+    | 'failed'
+    | 'unconfirmed'
+    | 'cancelled';
+  baseSha: string | null;
+  commitSha: string | null;
+  runId: string | null;
+  prNumber: string | null;
+  reason: string | null;
+}
 export interface TeamJob extends WorkRequest {
+  code?: CodeRun | null;
   decision?: string | null;
   followup?: string | null;
   delivery?: string | null;
@@ -425,6 +448,8 @@ export interface ReviewLesson {
 }
 export interface Workforce {
   github?: boolean;
+  coding?: boolean;
+  targets?: CodeTarget[];
   learning?: boolean;
   lessons?: ReviewLesson[];
   available: boolean;
@@ -443,6 +468,8 @@ export interface Workforce {
   jobs: TeamJob[];
 }
 export type WorkAction =
+  | { action: 'code-mobile' | 'code-backend'; id: string; title: string }
+  | { action: 'code-draft' | 'code-cancel'; id: string }
   | {
       action:
         | 'approve'

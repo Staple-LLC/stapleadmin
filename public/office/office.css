@@ -877,6 +877,55 @@ main {
 .jobs .actions:not(:empty) {
   margin-top: 12px;
 }
+.jobs .code-request {
+  border-block: 1px solid var(--line);
+  padding: 6px 0;
+}
+.jobs .code-request summary {
+  color: var(--blue);
+  font-weight: 650;
+}
+.jobs .code-disabled {
+  margin-top: 10px;
+}
+.jobs .code-run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  margin: 12px 0;
+  border-radius: 10px;
+  padding: 12px;
+  background: #82ccff0a;
+  border: 1px solid #82ccff30;
+  font-size: 14px;
+}
+.jobs .code-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+}
+.jobs .code-status:is([data-status='passed'], [data-status='draft']) {
+  color: var(--mint);
+}
+.jobs .code-status:is([data-status='failed'], [data-status='unconfirmed']) {
+  color: var(--coral);
+}
+.jobs .code-file {
+  display: grid;
+  max-width: 100%;
+  gap: 3px;
+  font-size: 13px;
+}
+.jobs .code-file code {
+  color: var(--dim);
+  font-size: 12px;
+}
+.jobs :is(.code-run, .code-request) .actions:not(:empty) {
+  margin: 0;
+  gap: 8px 14px;
+}
 @media (max-width: 750px) {
   .shift-grid {
     grid-template-columns: 1fr;

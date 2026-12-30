@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { CodeProgress, CodeRequest, codePending } from './team-code';
 import {
   BookOpen,
   CalendarClock,
@@ -107,6 +108,7 @@ const decisions: Record<string, string> = {
   'issue-backend': 'Backend issue',
   'draft-mobile': 'Mobile draft PR',
   'draft-backend': 'Backend draft PR',
+  'code-draft': 'Code change submitted for review',
 };
 
 function ReviewLearning({
@@ -279,13 +281,17 @@ function DecisionPanel({
   const optionalFeedback =
     learning && (choice === 'approve' || choice === 'reject');
   const repo = choice.endsWith('mobile') ? 'purrse' : 'purrse-backend';
-  const allowed = github && job.desk === 'engineering';
+  const allowed = github && !job.code && job.desk === 'engineering';
+  const disabled =
+    busy ||
+    (external && !allowed) ||
+    (follow && !feedback.trim()) ||
+    (choice === 'delegate' && !!job.code);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (busy || (external && !allowed) || (follow && !feedback.trim()))
-          return;
+        if (disabled) return;
         submit({
           action: choice,
           id: job.id,
@@ -306,7 +312,7 @@ function DecisionPanel({
           }}
         >
           {Object.entries(choices).map(([id, name]) =>
-            !id.includes('-') || allowed ? (
+            (id.includes('-') ? allowed : id !== 'delegate' || !job.code) ? (
               <option key={id} value={id}>
                 {name}
               </option>
@@ -368,19 +374,13 @@ function DecisionPanel({
           'Saves this report as approved in Completed. No GitHub action will run.'
         )}
       </p>
-      {job.desk === 'engineering' && !github && (
+      {job.desk === 'engineering' && !job.code && !github && (
         <small className="title-field">
           GitHub actions require an enabled schedule and a separate write key.
         </small>
       )}
       <div className="title-field actions">
-        <button
-          type="submit"
-          className="accent"
-          disabled={
-            busy || (external && !allowed) || (follow && !feedback.trim())
-          }
-        >
+        <button type="submit" className="accent" disabled={disabled}>
           {external ? 'Approve & execute' : choices[choice]}
         </button>
       </div>
@@ -401,6 +401,10 @@ const success = {
   'issue-backend': queuedGitHub,
   'draft-mobile': queuedGitHub,
   'draft-backend': queuedGitHub,
+  'code-mobile': 'Mobile code change queued.',
+  'code-backend': 'Backend code change queued.',
+  'code-draft': 'Draft PR queued. Check Completed once it opens.',
+  'code-cancel': 'Queued request cancelled.',
   pause: 'New automated work paused.',
   resume: 'Automatic work resumed.',
   create: 'Task queued.',
@@ -429,6 +433,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
         setStage('open');
         setDesk('');
       }
+      if (action.action.startsWith('code-')) setStage('open');
       setClosing(null);
     },
     onSettled: async () => {
@@ -446,12 +451,16 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
     isSuccess && <p role="status">{success[variables.action]}</p>
   );
   const runIds = new Set(runs.map((run) => run.id));
+  const taskStage = (job: TeamJob) =>
+    codePending(job.code) ? 'code' : job.state;
   const visible = jobs.filter(
     (job) =>
       (!desk || job.desk === desk) &&
-      (stage === 'open' ? job.state !== 'completed' : job.state === stage),
+      (stage === 'open' ? job.state !== 'completed' : taskStage(job) === stage),
   );
-  const needsReview = jobs.filter((job) => job.state === 'approval').length;
+  const needsReview = jobs.filter(
+    (job) => taskStage(job) === 'approval',
+  ).length;
   const exhausted =
     budget.used >= budget.limit ||
     budget.automatedUsed >= budget.automatedLimit ||
@@ -680,6 +689,9 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
             onChange={(e) => setStage(e.target.value)}
           >
             <option value="open">Open tasks</option>
+            {(team.coding !== undefined || jobs.some((job) => job.code)) && (
+              <option value="code">Code in progress</option>
+            )}
             {Object.entries(stages).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -717,17 +729,36 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
           <ul className="jobs">
             {visible.map((job) => {
               const runId = 'job-' + job.id;
+              const current = taskStage(job);
+              const proposal =
+                job.state === 'approval' &&
+                job.source === 'owner' &&
+                !job.decision &&
+                !!job.result;
+              const review =
+                proposal &&
+                current === 'approval' &&
+                job.code?.status !== 'draft';
+              const engineering = proposal && job.desk === 'engineering';
               const canQueue =
-                job.state === 'backlog' || job.state === 'blocked';
+                !job.code &&
+                (job.state === 'backlog' || job.state === 'blocked');
               const canClose =
-                job.state !== 'running' && job.state !== 'completed';
+                current !== 'code' &&
+                current !== 'running' &&
+                current !== 'completed' &&
+                job.code?.status !== 'draft';
               return (
                 <li key={job.id} data-desk={job.desk}>
                   <div className="row">
                     <strong>
                       {desks[job.desk]} <span>#{job.id}</span>
                     </strong>
-                    <b data-stage={job.state}>{stages[job.state]}</b>
+                    <b data-stage={current}>
+                      {current === 'code'
+                        ? 'Code in progress'
+                        : stages[current]}
+                    </b>
                   </div>
                   <h3>{job.title}</h3>
                   <p className="job-meta">
@@ -743,7 +774,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                       {decisions[job.decision] ?? job.decision}
                       {job.followup && ' · Next task #' + job.followup}
                       {job.delivery && ' · GitHub ' + job.delivery}
-                      {job.githubNumber && (
+                      {job.githubNumber && !job.code && (
                         <>
                           {' '}
                           <a
@@ -771,16 +802,34 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                     </p>
                   )}
                   {job.reason && <p className="reason">{job.reason}</p>}
+                  {job.code && (
+                    <CodeProgress
+                      key={job.code.commitSha}
+                      id={job.id}
+                      team={team}
+                      code={job.code}
+                      review={engineering}
+                      busy={isPending}
+                      submit={mutate}
+                    />
+                  )}
                   {job.result && (
                     <details>
                       <summary>
-                        {job.state === 'approval'
-                          ? 'Read report & decide'
-                          : 'Read report'}
+                        {review ? 'Read report & decide' : 'Read report'}
                       </summary>
                       <p>{job.result}</p>
-                      {job.state === 'approval' && (
+                      {engineering && !job.code && (
+                        <CodeRequest
+                          id={job.id}
+                          team={team}
+                          busy={isPending}
+                          submit={mutate}
+                        />
+                      )}
+                      {review && (
                         <DecisionPanel
+                          key={job.code?.status}
                           job={job}
                           github={!!team.github && enabled && available}
                           learning={team.learning}
