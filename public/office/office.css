@@ -549,3 +549,27 @@ main {
   max-width: 100%;
   text-overflow: ellipsis;
 }
+.scene .seat:nth-of-type(n) {
+  transform: translate(-50%, -10%);
+  align-items: flex-start;
+  height: 26%;
+  width: 24%;
+}
+.scene .seat:nth-of-type(n) .place {
+  transform: translateY(-15%);
+  border-radius: 3px;
+  font:
+    bold clamp(9px, 2.05cqw, 15px)/1.2 ui-monospace,
+    monospace;
+  padding: 0.32em 0.5em;
+  letter-spacing: -0.04em;
+}
+.scene .seat[data-work='active'] .place {
+  color: #181628;
+  background: var(--team);
+}
+.scene .seat.owner,
+.scene .seat.relay {
+  width: 15%;
+  height: 16%;
+}

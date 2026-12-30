@@ -9,13 +9,8 @@ const PI = Math.PI,
   sin = Math.sin,
   cos = Math.cos,
   clamp = (v) => Math.min(1, Math.max(0, v));
-const reduced = matchMedia('(prefers-reduced-motion: reduce)'),
-  theme = matchMedia('(prefers-color-scheme: dark)');
-let dark = false,
-  c = ctx,
-  bg,
-  w = 0,
-  h = 0,
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let c = ctx,
   last = 0,
   raf = 0;
 const roles = [
@@ -96,51 +91,6 @@ function axis(x, y, n, dx, dy, f) {
     pix(x + (dx > 0 ? j : -j), y + dy * Math.floor(j / 2), f);
 }
 const grid = (u, v, z) => [u - v, Math.floor((u + v) / 2) - z];
-function tile(u, v, A, B, z, color) {
-  const [x, y] = grid(u, v, z);
-  for (let j = 0; j < (A + B) / 2; j++) {
-    let start = j < B / 2 ? -2 * j : 2 * j - 2 * B + 1;
-    let stop = j < A / 2 ? 2 * j : -2 * j + 2 * A - 1;
-    pix(x + start - 1, y + j, color, Math.max(1, stop - start + 3));
-  }
-}
-function cube(u, v, A, B, z, H, T, F, R, edge = ink) {
-  let [x, y] = grid(u, v, z + H);
-  for (let j = 0; j < B; j++)
-    pix(
-      x + A - 1 - j,
-      y + A / 2 + Math.floor(j / 2),
-      j === 0 || j === B - 1 ? edge : R,
-      1,
-      H + 1,
-    );
-  for (let j = 0; j < A; j++)
-    pix(
-      x - B + 1 + j,
-      y + B / 2 + Math.floor(j / 2),
-      j === 0 || j === A - 1 ? edge : F,
-      1,
-      H + 1,
-    );
-  tile(u, v, A, B, z + H, T);
-  axis(x, y, A, 1, 1, edge);
-  axis(x, y, B, -1, 1, edge);
-  for (let k of [0, H]) {
-    axis(x - B + 1, y + B / 2 + k, A, 1, 1, edge);
-    axis(x + A - 1, y + A / 2 + k, B, -1, 1, edge);
-  }
-}
-function halo(x, y, r, fg) {
-  let a = c.createRadialGradient(x, y, 1, x, y, r);
-  a.addColorStop(0, fg);
-  a.addColorStop(1, fg.slice(0, 7) + '00');
-  pix(x - r, y - r, a, r * 2, r * 2);
-}
-function spark(x, y, tint = cream) {
-  pix(x, y - 2, tint, 1, 5);
-  pix(x - 2, y, tint, 5, 1);
-  pix(x, y, '#fffce9');
-}
 function letter(x, y, color, stack = false) {
   g(x, y);
   if (stack) {
@@ -163,536 +113,360 @@ function letter(x, y, color, stack = false) {
   pix(-1, -1, '#fff5bf');
   end();
 }
-function tinyPaw(x, y, shade) {
-  pix(x - 2, y, shade, 5, 2);
-  pix(x - 1, y - 1, shade, 3);
-  pix(x - 3, y - 2, shade, 1, 2);
-  pix(x + 3, y - 2, shade, 1, 2);
-  pix(x - 2, y - 4, shade, 1, 2);
-  pix(x + 1, y - 4, shade, 1, 2);
-}
-function books(u, v, z, col) {
-  for (let k = 0; k < 3; k++) {
-    let f = ['#688ec2', '#c64a50', '#efab57'][(k + col) % 3];
-    cube(
-      u - (k % 2),
-      v,
-      6,
-      10,
-      z + k * 3,
-      2,
-      f,
-      '#f1c995',
-      '#f2bf83',
-      '#513041',
-    );
-  }
-}
-function computer(id, t, active, sent) {
-  const d = roles[id];
-  // Laptop and tiny inset screen
-  g(12, -19);
-  for (let k = -1; k < 2; k++) axis(-9, k, 12, 1, 1, '#373143');
-  pix(-1, -7, ink, 4, 11);
-  pix(0, -5, '#81798c', 2, 8);
-  for (let x = -11; x <= 11; x++) {
-    let z = Math.floor(x / 2) - 13;
-    pix(x, z - 2, ink, 1, 17);
-    if (x > -11 && x < 11) pix(x, z - 1, '#535670', 1, 15);
-    if (x > -10 && x < 10) pix(x, z, active ? '#1c2a42' : '#252438', 1, 12);
-    if (x > -11 && x < 10) pix(x, z - 1, '#858194');
-  }
-  function led(x, y, f, a = 1) {
-    for (let j = 0; j < a; j++)
-      pix(x + j, -13 + Math.floor((x + j) / 2) + y, f);
-  }
-  if (id === 0) {
-    for (let k = 0; k < 5; k++) {
-      let a = -8 + (k % 3) * 2;
-      led(a, k * 2 + 1, ['#ffc773', '#ee888b', '#6cb7f2'][k % 3], 3);
-      led(
-        a + 4,
-        k * 2 + 1,
-        k % 2 ? '#7fc3fa' : '#78d4b0',
-        k === 4 && active ? 1 + (Math.floor(t * 6) % 6) : 5,
-      );
-    }
-  } else if (id === 1) {
-    for (let k = 1; k <= 10; k++) led(-7, k, '#db5b68', 11);
-    tinyPaw(-2, -7, cream);
-    for (let j = 0; j < 3; j++)
-      led(6, 1 + j * 3, [cream, '#8adfda', '#ff927a'][j], 2);
-  } else if (id === 2) {
-    for (let k = -8; k < 9; k++) {
-      let v = [5, 5, 5, 4, 5, 6, 7, 3, 1, 6, 6, 5, 4, 5, 7, 6, 5][
-        (k + 8 + (active ? Math.floor(t * 4) : 0)) % 17
-      ];
-      led(k, 9, '#405472');
-      led(k, v, d.paint);
-      led(k, v + 1, '#3e967a');
-    }
-  } else {
-    for (let i = 0; i < 3; i++) {
-      led(
-        -7,
-        2 + 3 * i,
-        sent || states[i] === 'done' ? '#91dfa0' : '#ab8281',
-        2,
-      );
-      led(-3, 2 + 3 * i, i % 2 ? d.paint : '#f0eee8', 10 - i);
-    }
-  }
-  led(9, 13, active ? '#81f4ae' : '#f78c73');
-  if (active) halo(0, -6, 22, d.paint + '36');
-  end();
-}
-function desk(id, t, working, sent) {
-  const d = roles[id];
-  // Dark stained oak pedestals, brass pulls
-  for (let v of [-19, 8]) {
-    cube(-3, v, 15 + 1, 12, 0, 15, '#b77347', '#704036', '#784539');
-    for (let z of [4, 9, 14]) {
-      axis(-13 - v, z - 20 + v / 2, 13, 1, 1, '#6e4139');
-    }
-    for (let j = 0; j < 2; j++) {
-      let [x, y] = grid(13, v, 0);
-      axis(x - 2, y - 5 - 6 * j, 8, -1, 1, '#512c31');
-      axis(x - 4, y - 4 - 6 * j, 4, -1, 1, '#da9159');
-    }
-  }
-  cube(-8, -22, 24, 44, 15, 4, '#ac684e', '#82503d', '#613738');
-  tile(-6, -20, 20, 40, 19, '#c68256');
-  for (let j = 0; j < 3; j++)
-    axis(-2 + j * 7, -10 + j * 3, 14, -1, 1, '#91513a55');
-  axis(-29, -12, 24, 1, 1, '#eca565');
-  axis(-6, -1, 44, 1, -1, '#9f5f47');
-  if (id === 3 || id === 1) {
-    books(2, 11, 19, id);
-  } else {
-    // Mug
-    g(-15, -13);
-    pix(-4, -7, ink, 8, 8);
-    pix(-3, -6, id === 2 ? '#f2c18b' : '#99cce6', 6, 6);
-    pix(-2, -5, '#fff0c9', 1, 4);
-    pix(4, -6, ink, 2, 5);
-    pix(3, -5, '#ffdaa1', 2, 3);
-    pix(-3, -7, cream, 6);
-    pix(-2, -6, '#44243c', 4);
-    let tick = Math.floor(t * 5) % 5;
-    if (tick < 4) {
-      pix(-2 + (tick % 2), -10 - tick, '#ffefd697', 1, 2);
-      pix(tick % 2, -13 - tick, '#ffefd68a', 1, 2);
-    }
-    end();
-  }
-  let [x, y] = grid(-5, 1, 19);
-  if (id === 1 || id === 3) {
-    tile(-7, -4, 10, 14, 19, '#ffdcaa');
-    tile(-7, -3, 10, 12, 19, '#fff1c7');
-    for (let j = 0; j < 3; j++)
-      axis(x + 1 + j * 2, y + 1 + j, 6, -1, 1, j === 1 ? d.shade : '#b48061');
-  } else {
-    tile(-6, -5, 8, 14, 19, ink);
-    tile(-5, -4, 6, 12, 19, '#9393a2');
-    for (let j = 0; j < 4; j++)
-      axis(x + 4 - 2 * j, y - 1 + j, 6, 1, 1, '#4f4a61');
-  }
-  computer(id, t, working, sent);
-}
-function rug(i, x, y, flip) {
-  let d = roles[i];
-  g(x, y, flip, 1);
-  let R = 22;
-  tile(-R + 1, -R + 1, 2 * R, 2 * R, -1, '#0e0a16a8');
-  tile(-R, -R, 2 * R, 2 * R, 0, '#191628');
-  tile(
-    -R + 2,
-    -R + 2,
-    2 * R - 4,
-    2 * R - 4,
-    0,
-    ['#486684', '#985554', '#43786c', '#a08052'][i],
-  );
-  tile(-R + 4, -R + 4, 2 * R - 8, 2 * R - 8, 0, d.paint);
-  tile(
-    -R + 6,
-    -R + 6,
-    2 * R - 12,
-    2 * R - 12,
-    0,
-    ['#3e586d', '#904851', '#376259', '#8d6e48'][i],
-  );
-  for (let k = 0; k < 6; k++) {
-    axis(-37 + k * 6, 2 + k * 3, 3, 1, 1, '#ffffe543');
-    axis(37 - k * 6, 2 + k * 3, 3, -1, 1, '#ffffe543');
-  }
-  tile(-20, -11, 38, 32, 0, '#100d254a');
-  tile(-10, -20, 26, 38, 0, '#0e081d6b');
-  end();
-}
-const officeArt = new Image(),
-  cats = new Image();
-const sprites = [
-  [0, 0],
-  [0, 96],
-  [96, 96],
-  [96, 0],
+// All positions are logical pixels. The middle corridor connects both rooms.
+const desks = [
+  [62, 116],
+  [62, 232],
+  [170, 232],
+  [170, 116],
 ];
-const places = [
-  [145, 168],
-  [120, 217],
-  [280, 217],
-  [255, 168],
-  [200, 203],
-  [200, 265],
-];
-const labels = [
-  [126, 103],
-  [108, 245],
-  [292, 245],
-  [274, 103],
-  [200, 209],
-  [200, 275],
-];
-function cat(i, x, y, S, t, work, cheer, bust = false) {
-  const [u, v] = sprites[i];
-  const X = x - S / 2,
-    Y = y - S;
-  const beat = work ? round(sin(t * 9 + i)) : sin(t * 2 + i) > 0.86 ? -1 : 0;
-  const look = work ? round(Math.max(0, cos(t * 3 + i))) : 0;
-  const blink =
-    !bust &&
-    ((t + 1.15 * i + 0.5) % 4.3 < 0.15 || (cheer && sin(t * 2 + i) > 0.85));
-  const q = S / 96;
-  // The torso moves at shoulder height. Keep the chair planted.
-  if (!bust) {
-    c.drawImage(cats, u, v + 46, 96, 50, X, Y + S / 2 - 1, S, S / 2 + 1);
-    c.drawImage(cats, u, v, 96, 49, X + look, Y + beat, S, S / 2 + 2);
-  } else c.drawImage(cats, u, v, 96, 96, X, Y, S, S);
-  if (blink) {
-    const skin = ['#29263b', '#ffd794', '#919eae', '#fff5ea'][i];
-    for (let k = 0; k < 2; k++) {
-      let ex = round(X + look + (k ? 63 : 50) * q),
-        ey = round(Y + beat + (k ? 30 : 33) * q);
-      let a = k ? 1 : 2;
-      pix(ex - a, ey - 2, skin, 2 * a + 1, 4);
-      pix(ex - a, ey, ink, 2 * a + 1);
-      pix(ex - a + 1, ey - 1, ink, 2 * a - 1);
-    }
-  }
+const labels = desks
+  .map(([x, y]) => [x, y - 54])
+  .concat([
+    [314, 70],
+    [314, 205],
+  ]);
+const routes = [...desks, [314, 137], [314, 247]];
+const outline = '#231c33',
+  wood = '#bd7752',
+  light = '#f7bf7b';
+function box(x, y, w, h, fill, edge = outline) {
+  pix(x, y, edge, w, h);
+  pix(x + 1, y + 1, fill, w - 2, h - 2);
 }
-function worker(i, t, work, cheer) {
-  const [x, y] = places[i],
-    f = roles[i].flip;
-  g(x, y, f, 1);
-  cat(i, -22, 2, 56, t, work, cheer);
-  desk(i, t, work, cheer);
-  // One typing beat on each outstretched paw.
-  const [u, v] = sprites[i],
-    tap = work ? Math.round(sin(t * 11 + i)) : 0;
-  c.drawImage(cats, u + 58, v + 42, 19, 12, -16, -28 + tap, 11, 7);
-  if (work) {
-    pix(-6, -19, dark ? '#ffe5a8' : '#fcfcdb', 2);
-    pix(-2, -17, roles[i].paint, 2);
-  }
-
-  if (work || cheer) {
-    g(0, -52 + round(sin(t * 4 + i)));
-    pix(-8, -5, ink, 17, 11);
-    pix(-9, -4, ink, 19, 9);
-    pix(-7, -4, cream, 15, 9);
-    pix(-8, -3, cream, 17, 7);
-    pix(-5, 4, ink, 4, 3);
-    pix(-4, 4, cream, 2, 2);
-    if (work)
-      for (let k = 0; k < 3; k++)
-        pix(
-          -5 + k * 4,
-          -1 - round(Math.max(0, sin(t * 6 - k))),
-          roles[i].shade,
-          2,
-          2,
-        );
-    else {
-      g(0, 0, f, 1);
-      axis(-4, 0, 5, 1, 1, '#156550');
-      for (let k = 0; k < 5; k++) pix(k, 2 - k, '#156550', 2, 2);
-      end();
-    }
-    end();
+function slab(x, y, w, h, top = light, side = wood) {
+  pix(x + 2, y + 5, '#24183245', w, h + 2);
+  box(x, y, w, h + 5, side);
+  box(x, y, w, h, top);
+  pix(x + 2, y + 1, '#fff2bd80', w - 4, 1);
+  pix(x + 2, y + h - 3, '#5d324745', w - 4, 2);
+}
+function plant(x, y, s = 1) {
+  g(x, y, s, s);
+  pix(-9, -1, '#20193255', 19, 3);
+  box(-7, -11, 14, 11, '#b45645');
+  box(-8, -12, 16, 4, '#ffab69');
+  pix(-5, -8, '#e58059', 6, 6);
+  for (let [dx, dy] of [
+    [-7, -21],
+    [6, -25],
+    [0, -30],
+    [9, -17],
+    [-9, -15],
+    [1, -18],
+  ]) {
+    stroke(0, -11, dx, dy, '#253a43');
+    box(dx - 4, dy - 3, 8, 7, '#297260', '#173444');
+    pix(dx - 2, dy - 5, '#4fa36a', 5, 6);
+    pix(dx - 2, dy - 4, '#a8d777', 3, 2);
   }
   end();
 }
-function hub(i, t) {
-  g(200, 201);
-  let n = states.slice(0, 3).filter((s) => s === 'done').length;
-  if (i === 1 || i === 6 || i === 8) halo(0, -5, 31, '#ffd97085');
-  tile(-14, -14, 32, 32, 0, '#0e0b158a');
-  cube(-12, -12, 24, 24, 0, 3, '#f1b861', '#794332', '#532d39');
-  cube(-11, -11, 22, 22, 3, 11, '#dc7c51', '#bc4b38', '#903344');
-  cube(-12, -12, 24, 24, 14, 3, '#ffd388', '#b45a3e', '#ae5b46');
-  tile(-9, -9, 18, 18, 17, '#eb9049');
-  tile(-7, -7, 14, 14, 17, '#74253b');
-  tile(-5, -5, 10, 10, 17, ink);
-  if (i > 0 && i !== 8)
-    letter(
-      0,
-      -19 + round(sin(t * 3)),
-      n && i < 7 ? roles[n - 1].shade : '#f7635a',
-      n === 3 && i < 7,
-    );
-  else tinyPaw(0, -16, cream);
-  for (let j = 0; j < 3; j++) {
-    let a = roles[j];
-    pix(-7 + j * 6, -7, ink, 4, 4);
-    pix(-6 + j * 6, -6, states[j] === 'done' ? a.paint : '#a08371', 2, 2);
-  }
-  end();
-}
-const wires = [
-  [
-    [182, 180],
-    [183, 164],
-    [175, 154],
-    [168, 149],
-  ],
-  [
-    [176, 199],
-    [161, 197],
-    [153, 202],
-    [143, 203],
-  ],
-  [
-    [224, 199],
-    [239, 197],
-    [247, 202],
-    [257, 203],
-  ],
-  [
-    [218, 180],
-    [217, 164],
-    [225, 154],
-    [232, 149],
-  ],
-  null,
-  [
-    [200, 220],
-    [195, 229],
-    [195, 235],
-    [200, 241],
-  ],
-];
-function loc(index, u) {
-  let m = 1 - u;
-  return [0, 1].map((j) => {
-    let [a, b, d, e] = wires[index].map((p) => p[j]);
-    return round(
-      a * m * m * m + 3 * b * m * m * u + 3 * d * m * u * u + e * u * u * u,
-    );
-  });
-}
-function beam(k, m, t) {
-  let active = m.fly.includes(k),
-    out = m.backward ? -1 : 1,
-    col = roles[k].paint;
-  if (!active && m.i === 0 && k !== 5) return;
-  const pts = wires[k],
-    len = 40;
-  for (let j = 0; j < len; j++) {
-    let [x, y] = loc(k, j / len);
-    if (active) {
-      pix(x - 1, y - 1, '#140d25', 3, 3);
-    } else if (!(j % 6)) {
-      pix(x - 1, y, ink + 'af', 3, 2);
-      pix(x, y, col + 'd2', 2, 1);
-    }
-  }
-  if (!active) return;
-  for (let j = 0; j < len; j++) {
-    let [x, y] = loc(k, j / len);
-    pix(
-      x,
-      y,
-      (((j * 2 + 100 - out * round(t * 24)) % 15) + 15) % 15 < 7
-        ? col
-        : '#ffe8bb',
-    );
-  }
-  let [px, py] = loc(k, m.backward ? 0.05 : 0.95),
-    [rx, ry] = loc(k, m.backward ? 0.24 : 0.76);
-  let dx = px - rx,
-    dy = py - ry,
-    dist = Math.hypot(dx, dy) || 1;
-  for (let j = -1; j < 2; j += 2)
-    for (let h = 0; h < 4; h++)
+function shelf(x) {
+  box(x, 15, 58, 30, '#503342');
+  for (let y of [26, 39]) {
+    for (let k = 0; k < 13; k++) {
+      let h = 6 + ((k * 7 + x) % 5);
       pix(
-        px + ((-dx - dy * j) * h) / dist - 1,
-        py + ((-dy + dx * j) * h) / dist - 1,
-        cream,
-        2,
-        2,
+        x + 4 + k * 4,
+        y - h,
+        ['#91b7ba', '#ed9a63', '#b95659', '#8e89b5', '#e8c89e'][
+          (k + x + y) % 5
+        ],
+        3,
+        h,
       );
-}
-function send(k, m, t) {
-  let part = clamp((m.f - 0.02) * 1.29),
-    s = sin(part * PI);
-  let [px, py] = loc(k, m.backward ? 1 - part : part),
-    lift = round(s * (k === 5 ? 4 : 10));
-  if (part > 0.991) {
-    if (m.f < 0.97) spark(px + 3, py - 6, cream);
-    return;
+      pix(x + 4 + k * 4, y - 3, '#f9da99', 3);
+    }
+    slab(x, y, 58, 3, '#d6905c', '#724250');
   }
-  pix(px - 5, py + 3, '#29132f6c', 10, 2);
-  halo(px, py - lift, 17, roles[k].paint + '69');
-  letter(px, py - lift, roles[k].shade, m.i === 6);
-  if (s > 0.55) spark(px + 9, py - 7 - lift, roles[k].paint);
 }
-function logo() {
-  const gridLetters = [
-    ['11110', '11001', '11001', '11110', '11000', '11000', '11000'],
-    ['00000', '00000', '11001', '11001', '11001', '11001', '01111'],
-    ['00000', '00000', '11011', '11100', '11000', '11000', '11000'],
-    ['00000', '00000', '11011', '11100', '11000', '11000', '11000'],
-    ['00000', '00000', '01111', '11000', '01110', '00011', '11110'],
-    ['00000', '00000', '01110', '11001', '11111', '11000', '01111'],
-  ];
-  g(9, 9);
-  pix(3, 8, '#d64d4d', 12, 5);
-  pix(5, 6, '#ff7963', 8, 6);
-  pix(4, 8, '#ff7963', 10, 4);
-  for (let [x, y] of [
-    [1, 4],
-    [5, 0],
-    [10, 0],
-    [14, 4],
+function mug(x, y) {
+  box(x + 4, y + 1, 5, 5, cream);
+  box(x, y, 7, 8, '#ebdebe');
+  pix(x + 1, y + 1, '#79473b', 5, 2);
+}
+function windowPane(x) {
+  slab(x, 9, 60, 35, '#79525b', '#352842');
+  box(x + 3, 12, 54, 29, '#877abe');
+  for (let k = 0; k < 12; k++) {
+    const h = 5 + ((k * 11 + x) % 14);
+    pix(x + 4 + k * 4, 40 - h, '#494976', 5, h);
+    for (let j = 1; j < h - 1; j += 4)
+      pix(x + 5 + k * 4, 40 - h + j, (k + j) % 3 ? '#777fbe' : '#ffdb87', 2, 2);
+  }
+  pix(x + 29, 12, '#383048', 2, 29);
+  pix(x + 3, 24, '#383048', 54, 2);
+  slab(x - 1, 40, 62, 3, '#dda975', '#77515a');
+}
+function couch(x, y, w, h) {
+  slab(x, y, w, h, '#af425a', '#622e50');
+  for (let i = 0; i < w - 5; i += 19)
+    box(x + i + 3, y + 6, 18, h - 8, '#e7716f', '#9d4258');
+  slab(x, y, w, 6, '#f78778', '#c35565');
+  for (let a of [x - 2, x + w - 5])
+    slab(a, y + 5, 7, h - 6, '#f68a78', '#ae4860');
+  box(x + 9, y + 7, 11, 10, '#ffce83', '#9c5049');
+  pix(x + 11, y + 9, '#fff1ba', 6);
+}
+function room() {
+  pix(0, 0, '#141525', 400, 298);
+  box(5, 5, 390, 286, '#30354d');
+  for (let y = 49; y < 287; y += 8) {
+    for (let x = -20 - (y % 16 ? 18 : 0); x < 234; x += 37) {
+      let a = Math.max(x, 10),
+        b = Math.min(x + 36, 234);
+      pix(a, y, '#764552', b - a + 1, 8);
+      pix(
+        a,
+        y,
+        ['#ac6951', '#bb7656', '#b67054', '#b06c53'][Math.abs(x + y) % 4],
+        b - a,
+        7,
+      );
+      pix(a, y, '#fbc18a50', b - a);
+      if (b - a > 16) pix(a + 6, y + 4, '#79413655', 7);
+    }
+  }
+  pix(234, 49, '#4b7080', 156, 237);
+  for (let y = 220; y < 286; y += 11)
+    for (let x = 236; x < 390; x += 11)
+      pix(x, y, ((x - 236 + y - 220) / 11) % 2 ? '#e5bc91' : '#875966', 11, 11);
+  for (let x of [10, 236]) {
+    let w = x === 10 ? 218 : 154;
+    box(x, 8, w, 42, '#3e4965');
+    pix(x + 1, 9, '#566384', w - 2, 3);
+    pix(x + 1, 44, '#222535', w - 2, 5);
+    pix(x, 50, '#25183142', w, 5);
+  }
+  for (let [y, h] of [
+    [6, 119],
+    [177, 112],
   ]) {
-    pix(x, y, '#ff8063', 3, 4);
-    pix(x, y, '#ffba86', 2);
+    box(224, y, 13, h, '#2e3049');
+    pix(226, y + 1, '#636681', 9, h - 4);
+    pix(237, y + 2, '#23173944', 4, h);
   }
-  gridLetters.forEach((l, i) =>
-    l.forEach((r, j) => {
-      for (let k = 0; k < 5; k++)
-        if (r[k] === '1')
-          pix(23 + 12 * i + 2 * k, 2 * j, j < 4 ? '#fff2ca' : '#ffdbad', 2, 2);
-    }),
-  );
+  shelf(20);
+  shelf(155);
+  windowPane(86);
+  windowPane(283);
+  plant(254, 69);
+  plant(374, 69);
+  plant(23, 272);
+  plant(207, 273);
+  for (let x of [258, 370]) {
+    box(x - 9, 17, 18, 22, '#d49761');
+    box(x - 7, 19, 14, 18, '#edba89');
+    pix(x - 5, 21, '#517799', 10, 14);
+    pix(x - 3, 25, '#fff2bc', 6, 6);
+    pix(x - 4, 30, '#ed8670', 8, 4);
+  }
+  // Woven carpet and a coffee table at the hub.
+  box(257, 86, 114, 102, '#293e61', '#39465c');
+  box(260, 89, 108, 96, '#44628b', '#f3bb75');
+  for (let j = 0; j < 13; j++)
+    for (let y of [91, 181]) pix(265 + 8 * j, y, '#cfa06a', 4, 2);
+  couch(284, 95, 62, 23);
+  couch(284, 155, 62, 22);
+  slab(291, 128, 46, 17);
+  mug(296, 131);
+  box(313, 130, 15, 11, '#f8dfaa');
+  pix(315, 132, '#e27163', 10, 2);
+  pix(315, 136, '#995660', 8);
+  // Coffee bar, espresso machine, mail tray and a little fridge.
+  slab(245, 251, 92, 25);
+  box(251, 236, 23, 25, '#566783');
+  box(253, 238, 19, 10, '#9cbbcb');
+  pix(255, 250, ink, 15, 9);
+  pix(254, 242, '#ff9a7b', 3, 3);
+  mug(258, 252);
+  mug(281, 254);
+  letter(315, 258, '#ef725a', true);
+  slab(350, 240, 30, 36, '#a8c4c3', '#566c87');
+  box(352, 243, 26, 12, '#e6e8d6');
+  pix(355, 259, '#555a70', 2, 9);
+  pix(368, 247, '#ed6963', 5, 4);
+  plant(363, 241, 0.7);
+}
+function station(i, t) {
+  let [x, y] = desks[i],
+    r = roles[i],
+    active = states[i] === 'active';
+  g(x, y);
+  pix(-36, -10, '#34203660', 76, 19);
+  for (let a of [-34, 28]) box(a, -11, 7, 18, '#7e4750');
+  slab(-37, -23, 74, 23, '#e6a767', '#965548');
+  box(-12, -16, 24, 5, '#62637d');
+  box(-16, -35, 32, 23, '#a1b1be');
+  box(-14, -33, 28, 17, '#212840');
+  for (let a = 0; a < 4; a++)
+    pix(
+      -11,
+      -30 + a * 3,
+      active ? r.paint : '#647193',
+      4 + ((a * 7 + i * 4 + (active ? Math.floor(t * 8) : 0)) % 18),
+      1,
+    );
+  pix(11, -15, active ? '#b3ff97' : '#d7836c', 2);
+  box(-11, -9, 22, 7, '#eedabe');
+  for (let k = 0; k < 6; k++) pix(-9 + k * 3, -7, '#77687a', 2, 3);
+  mug(21, -15);
+  if (i % 2) plant(-26, -11, 0.55);
+  else {
+    box(-32, -18, 12, 13, '#fff0be');
+    pix(-30, -16, r.shade, 8, 2);
+    pix(-30, -12, wood, 6);
+  }
+  box(-10, 6, 20, 13, r.shade);
+  box(-10, 4, 20, 12, r.paint);
   end();
 }
-function prepare() {
-  if (!cats.naturalWidth || !officeArt.naturalWidth) return;
-  w = 400;
-  h = 298;
-  dark = theme.matches;
-  canvas.width = w;
-  canvas.height = h;
-  bg = document.createElement('canvas');
-  bg.width = w;
-  bg.height = h;
-  c = bg.getContext('2d');
-  c.imageSmoothingEnabled = false;
-  c.drawImage(officeArt, 0, 0, w, h);
-  if (!dark) pix(0, 0, '#ffb8510b', 400, 298);
-  logo();
-  for (let i = 0; i < 4; i++) rug(i, ...places[i], roles[i].flip);
-  beams();
-  for (let a of [
-    [16, 28],
-    [103, 9],
-    [278, 18],
-    [365, 44],
-    [313, 27],
-    [354, 258],
-    [27, 260],
-    [360, 271],
-    [146, 287],
-    [288, 283],
-  ]) {
-    pix(...a, '#ffd8b699');
+function person(i, t, walking = false, back = false) {
+  const r = roles[i],
+    hair = ['#473246', '#af4738', '#252438', '#644147'][i],
+    skin = ['#ffd195', '#ffcd9f', '#ac664d', '#f8bc87'][i];
+  const step = walking ? round(sin(t * 16) * 2) : 0;
+  pix(-9, 0, '#2b1e394b', 19, 3);
+  for (let s of [-1, 1]) box(s * 4 - 2, -7, 6, 9 + s * step, '#464460');
+  g(0, walking ? -Math.abs(step) : round(sin(t * 2 + i) * 0.6));
+  box(-7, -15, 15, 11, r.shade);
+  pix(-5, -14, r.paint, 11, 7);
+  for (let s of [-1, 1]) {
+    const y = back ? -16 + round(sin(19 * t) * s) : -11 - s * step;
+    box(s * 8 - 2, y, 5, 7, r.paint);
+    pix(s * 8 - 1, y + (back ? 0 : 5), skin, 3, 2);
   }
+  box(-9, -28, 19, 15, hair);
+  box(-7, -31, 15, 6, hair, hair);
+  pix(-8, -28, hair, 17, 4);
+  pix(-6, -29, ['#785368', '#e57b47', '#494660', '#956051'][i], 10, 2);
+  if (i === 1) box(-12, -31, 7, 11, hair);
+  if (i === 2)
+    for (let j = 0; j < 4; j++) pix(-9 + 5 * j, -32 + (j % 2), hair, 5, 7);
+  if (i === 3) box(-4, -35, 10, 6, hair);
+  if (!back) {
+    pix(-6, -23, skin, 13, 10);
+    pix(-5, -13, skin, 11);
+    pix(-6, -23, hair, 4, 3);
+    pix(-3, -24, hair, 6, 2);
+    const blink = (t + i) % 4 < 0.16;
+    for (let x of [-4, 3]) {
+      if (i === 0 || i === 3) box(x - 2, -21, 6, 5, skin);
+      pix(x, -20, ink, 2, blink ? 1 : 3);
+    }
+    pix(-1, -15, '#923e44', 3);
+  } else pix(-6, -15, hair, 13, 3);
+  end();
+}
+function walk(path, d) {
+  for (let j = 1; j < path.length; j++) {
+    const [x, y] = path[j - 1],
+      [a, b] = path[j],
+      len = Math.hypot(a - x, b - y);
+    if (d < len)
+      return [round(x + ((a - x) * d) / len), round(y + ((b - y) * d) / len)];
+    d -= len;
+  }
+  return path.at(-1);
+}
+// Idle walks are decorative. Retrace the corridor when a real task arrives.
+const walks = desks.map(() => ({ distance: 0, at: 0 }));
+function route(i, t) {
+  const [x, y] = desks[i],
+    home = [x, y + 14],
+    trip = walks[i];
+  const phase = (t + 16 * i) % 64;
+  const available =
+    online && !replay && current?.status !== 'active' && inspecting !== i;
+  const target = available && phase < 15 ? Math.min(phase, 15 - phase) * 52 : 0;
+  const step = Math.min(0.1, Math.max(0, t - trip.at)) * (available ? 65 : 320);
+  trip.at = t;
+  trip.distance = reduced.matches
+    ? 0
+    : trip.distance + Math.max(-step, Math.min(step, target - trip.distance));
+  const aisle = x === 62 ? 116 : 119;
+  const path = [
+    home,
+    [aisle, y + 14],
+    [aisle, 157],
+    [262, 157],
+    [262, 200],
+    [282, 200],
+  ];
+  return walk(path, trip.distance);
+}
+function kaya(t) {
+  const x = round(342 + 26 * sin(t * 0.47)),
+    y = 213;
+  g(x, y, cos(t * 0.47) > 0 ? 1 : -1, 1);
+  pix(-10, 0, '#382b4566', 21, 2);
+  for (let j = 0; j < 9; j++)
+    pix(
+      -9 - j,
+      -6 - round((j * j) / 12 + (sin(t * 3) * j) / 4),
+      j % 5 < 2 ? ink : '#ed873b',
+      3,
+      3,
+    );
+  box(-10, -10, 16, 10, '#fff0cf');
+  pix(-9, -9, '#e28747', 6, 5);
+  for (let a of [-8, 1]) pix(a, -2 + round(sin(t * 9 + a)), '#fff4dc', 3, 3);
+  box(0, -16, 13, 12, '#fff5df');
+  pix(1, -18, ink, 4, 7);
+  pix(8, -18, '#f58b47', 4, 7);
+  pix(4, -11, ink, 2, 2);
+  pix(10, -11, ink, 2, 2);
+  pix(7, -8, '#f38579', 2);
+  end();
+}
+const floor = document.createElement('canvas');
+floor.width = 400;
+floor.height = 298;
+c = floor.getContext('2d');
+room();
+c = ctx;
+function draw(now) {
+  const t = reduced.matches ? 0 : now / 1000;
   c = ctx;
   c.imageSmoothingEnabled = false;
-}
-function outbox(m, t) {
-  g(200, 255);
-  tile(-12, -12, 28, 28, -1, '#100b19a0');
-  cube(-12, -12, 24, 24, 0, 5, '#ad6648', '#603844', '#572c37');
-  tile(-10, -10, 20, 20, 5, '#71374a');
-  tile(-8, -8, 16, 16, 5, '#2e1b2b');
-  for (let j = 0; j < 4; j++)
-    axis(-14 + j * 3, 0 + j * 1.5, 6, 1, 1, '#d78b5c');
-  if (m.i === 8 && m.f >= 0.77) {
-    halo(0, -9, 28, '#ffaf5a77');
-    letter(
-      0,
-      -11 + round(sin(t * 2)),
-      m.i === 8 ? '#5aca99' : '#ff9163',
-      m.i === 8,
-    );
-  } else {
-    tinyPaw(0, -4, '#ed9974');
-  }
-  end();
-}
-function beams() {
-  g();
-  c.globalCompositeOperation = 'screen';
-  for (let s of [
-    [52, 107, 146],
-    [111, 76, 117],
-  ]) {
-    let [x, y, z] = s;
-    const glow = c.createLinearGradient(x, y, x + 52, z + 68);
-    glow.addColorStop(0, '#ffe59d1f');
-    glow.addColorStop(0.5, '#ffcd7520');
-    glow.addColorStop(1, '#ffd57100');
-    c.fillStyle = glow;
-    for (let a = 0; a < 4; a++) {
-      c.beginPath();
-      c.moveTo(x + 10 * a, y - 5 * a);
-      c.lineTo(x + 10 * a + 8, y - 5 * a - 4);
-      c.lineTo(x + 78 + a * 12, z + 68 - 5 * a - 4);
-      c.lineTo(x + 64 + a * 12, z + 68 - 5 * a);
-      c.fill();
+  c.drawImage(floor, 0, 0);
+  for (let i = 0; i < 4; i++) station(i, t);
+  for (let i = 0; i < 4; i++) {
+    let [x, y] = route(i, t),
+      [dx, dy] = desks[i],
+      working = states[i] === 'active';
+    g(x, y);
+    const seated = x === dx && y === dy + 14;
+    person(i, t, !seated, working && seated);
+    if (working) {
+      box(11, -39, 19, 12, cream);
+      pix(14, -28, cream, 3, 3);
+      for (let j = 0; j < 3; j++)
+        pix(15 + 4 * j, -34 + round(sin(t * 6 - j)), ink, 2, 2);
     }
+    end();
   }
-  end();
-}
-function twinkle(t) {
-  for (let [x, y] of [
-    [44, 136],
-    [105, 102],
-    [255, 87],
-    [300, 113],
-    [355, 135],
-  ]) {
-    halo(x, y, 16, '#ffa04740');
-    halo(
-      x,
-      y,
-      8,
-      '#fff567' + Math.round(90 + 28 * sin(t * 2 + x)).toString(16),
+  kaya(t);
+  flights = flights.filter((m) => now - m.start < 1250);
+  for (const m of flights) {
+    const p = clamp((now - m.start) / 1250),
+      [x, y] = routes[m.from],
+      [a, b] = routes[m.to];
+    letter(
+      x + (a - x) * p,
+      y + (b - y) * p - sin(p * PI) * 24,
+      roles[m.from].paint,
     );
   }
-  for (let j = 0; j < 15; j++) {
-    const x = 60 + ((j * 39) % 115) + 4 * sin(t * 0.87 + j * 3),
-      y = 105 + ((j * 63) % 75) + 5 * sin(t * 0.71 + j * 5);
-    if (sin(t * 1.91 + j * 19) > 0.45) pix(x, y, '#fff8bca0');
-  }
-  for (let [x, y] of [
-    [55, 36],
-    [304, 15],
-    [373, 242],
-    [32, 239],
-    [132, 278],
-  ])
-    if (sin(t * 2 + x) > 0) spark(x, y, '#c5917285');
 }
-// All movement is driven by recorded deliveries. A desk can receive work while
-// another is returning a report. No scripted loop runs while the team is idle.
+function animate(e) {
+  if (e.dst !== null && !reduced.matches && !document.hidden)
+    flights.push({ from: e.src, to: e.dst, start: performance.now() });
+}
 let states = Array(4).fill('idle'),
   flights = [],
-  inspecting = -1,
-  delivered = false;
+  inspecting = -1;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelReplay();
   else render();
@@ -733,64 +507,6 @@ const statusText = {
   quiet: 'No recent update',
   stopped: 'Stopped',
 };
-function animate(e) {
-  if (e.dst === null || reduced.matches || document.hidden) return;
-  const start = performance.now();
-  if (e.src !== 4 && e.dst !== 4) {
-    flights.push({ peer: true, start, from: e.src, to: e.dst });
-  } else {
-    const backward = e.dst === 4,
-      k = backward ? e.src : e.dst;
-    flights.push({
-      start,
-      k,
-      backward,
-      i: k === 5 ? (backward ? 0 : 8) : k === 3 && !backward ? 6 : 1,
-      fly: [k],
-    });
-  }
-}
-function draw(now) {
-  if (!bg) return;
-  const t = reduced.matches ? 0 : now / 1000;
-  c = ctx;
-  c.drawImage(bg, 0, 0);
-  twinkle(t);
-  flights = flights.filter((m) => now - m.start < 1250);
-  for (let j of [0, 3, 1, 2]) {
-    const [x, y] = places[j],
-      active = states[j] === 'active';
-    if (active || inspecting === j) halo(x, y - 23, 44, roles[j].paint + '42');
-    worker(
-      j,
-      t,
-      active,
-      flights.some((m) => m.k === j && m.backward),
-    );
-  }
-  hub(flights.length ? 1 : 0, t);
-  const delivery = flights.find((m) => m.i === 8);
-  outbox(
-    { i: delivered ? 8 : 2, f: delivery ? (now - delivery.start) / 1250 : 1 },
-    t,
-  );
-  for (const k of [0, 1, 2, 3, 5]) {
-    const m = flights.find((f) => f.k === k);
-    beam(k, m || { fly: [], i: 2 }, t);
-  }
-  for (const m of flights) {
-    m.f = clamp((now - m.start) / 1250);
-    if (m.peer) {
-      const a = loc(m.from, 1),
-        b = loc(m.to, 1);
-      letter(
-        a[0] * (1 - m.f) + b[0] * m.f,
-        a[1] * (1 - m.f) + b[1] * m.f - 30 * sin(m.f * PI),
-        roles[m.from].shade,
-      );
-    } else send(m.k, m, t);
-  }
-}
 function tick(now) {
   raf = 0;
   if (document.hidden || reduced.matches) return;
@@ -814,10 +530,9 @@ function avatar(id) {
   c = av.getContext('2d');
   c.imageSmoothingEnabled = false;
   pix(0, 0, roles[id].paint, 48, 48);
-  if (id < 4 && cats.naturalWidth) {
-    const [u, v] = sprites[id];
-    g(24, 0, id === 3 ? -1 : 1, 1);
-    c.drawImage(cats, u + 24, v, 52, 52, -24, 0, 48, 48);
+  if (id < 4) {
+    g(23, 62, 1.9);
+    person(id, 1);
     end();
   } else if (id === 4) {
     g(24, 24, 2);
@@ -943,7 +658,7 @@ function render() {
         : 'quiet'
       : s,
   );
-  delivered = events.some((e) => e.kind === 'brief');
+
   controls.forEach((el, i) => {
     const st = states[i];
     el.dataset.work = st || 'idle';
@@ -1146,17 +861,5 @@ window.addEventListener('message', (event) => {
   $('#now').textContent = '';
   render();
 });
-theme.addEventListener('change', () => {
-  prepare();
-  paint();
-});
 reduced.addEventListener('change', paint);
-officeArt.onload = cats.onload = () => {
-  prepare();
-  if (bg) {
-    log.replaceChildren();
-    render();
-  }
-};
-officeArt.src = './room.png';
-cats.src = './cats.png';
+render();
