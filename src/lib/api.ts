@@ -375,6 +375,11 @@ export interface ProjectSummary {
   unassignedExpenses: string;
 }
 export const api = {
+  office: (signal: AbortSignal) =>
+    request<{ now: number; runs: unknown[] }>('/purrse/office', {
+      signal,
+      cache: 'no-store',
+    }),
   projects: {
     ...resource<Project, ProjectInput>('projects'),
     summary: (currency: string) =>

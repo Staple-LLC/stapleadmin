@@ -22,6 +22,7 @@ import {
 } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Cat,
   LayoutDashboard,
   Users,
   TrendingUp,
@@ -70,12 +71,14 @@ import {
   DialogDescription,
 } from './components/ui/dialog';
 const routeModules = {
+  'purrse-office': () => import('./components/purrse-office'),
   'financial-records': () => import('./components/financial-workbook'),
   dashboard: () => import('./components/financial-dashboard'),
   billing: () => import('./components/billing'),
   projects: () => import('./components/projects'),
   domains: () => import('./components/billing-domains'),
 };
+const PurrseOffice = lazy(routeModules['purrse-office']);
 const FinancialWorkbookPage = lazy(routeModules['financial-records']);
 const FinancialDashboard = lazy(routeModules.dashboard);
 const BillingPage = lazy(routeModules.billing);
@@ -96,6 +99,7 @@ function preloadRoute(id: string) {
 
 type Section = 'customers' | 'leads' | 'websites' | 'invoices' | 'expenses';
 const access: Record<string, Role[]> = {
+  'purrse-office': ['OWNER'],
   dashboard: ['OWNER', 'FINANCE'],
   documents: ['OWNER', 'FINANCE'],
   'financial-records': ['OWNER', 'FINANCE'],
@@ -415,6 +419,7 @@ function Shell() {
     return () => media.removeEventListener('change', changed);
   }, []);
   const links = [
+    { id: 'purrse-office', label: 'Purrse HQ', icon: Cat },
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     {
       id: 'financial-records',
@@ -511,6 +516,16 @@ function Shell() {
         </header>
         <Routes>
           <Route path="/" element={<Navigate to={home} replace />} />
+          <Route
+            path="/purrse-office"
+            element={
+              <Guard feature="purrse-office">
+                <Suspense fallback={<p role="status">Opening office…</p>}>
+                  <PurrseOffice />
+                </Suspense>
+              </Guard>
+            }
+          />
           <Route
             path="/dashboard"
             element={
