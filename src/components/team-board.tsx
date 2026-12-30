@@ -1,0 +1,485 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { CalendarClock, Plus, Pause, Play, Radio, X } from 'lucide-react';
+import {
+  api,
+  ApiError,
+  type Desk,
+  type TeamJob,
+  type Workforce,
+  type WorkAction,
+  type WorkRequest,
+} from '../lib/api';
+
+const desks: Record<Desk, string> = {
+  engineering: 'Engineering',
+  marketing: 'Marketing',
+  operations: 'Operations',
+  chief: 'Chief of Staff',
+};
+const stages: Record<TeamJob['state'], string> = {
+  backlog: 'Backlog',
+  queued: 'Queued',
+  running: 'In progress',
+  review: 'Chief review',
+  approval: 'Needs your review',
+  completed: 'Completed',
+  blocked: 'Blocked',
+};
+const dollars = (cents: number) => '$' + (cents / 100).toFixed(2);
+const time = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+type Props = {
+  team: Workforce;
+  runs: { id: string }[];
+  refresh: () => Promise<unknown>;
+  viewRun: (id: string) => void;
+};
+
+function Allowance({
+  name,
+  used,
+  limit,
+}: {
+  name: string;
+  used: number;
+  limit: number;
+}) {
+  return (
+    <div className="allowance">
+      <div className="row">
+        <span>{name}</span>
+        <b>
+          {dollars(used)} / {dollars(limit)}
+        </b>
+      </div>
+      <progress
+        max={limit}
+        value={used}
+        aria-label={name}
+        aria-valuetext={dollars(used) + ' of ' + dollars(limit)}
+      />
+    </div>
+  );
+}
+
+function DeskOptions() {
+  return Object.entries(desks).map(([desk, name]) => (
+    <option key={desk} value={desk}>
+      {name}
+    </option>
+  ));
+}
+
+const issue = (error: unknown) => {
+  if (error instanceof ApiError) {
+    if (error.status === 400)
+      return 'Check the task title, desk and date. Keep sensitive details out of the title.';
+    if (error.status === 403) return 'Only an owner can manage the team.';
+    if (error.status === 409)
+      return 'The task or queue has changed. Check its current status before trying again.';
+  }
+  return 'Couldn’t confirm the change. Check the task board before trying again.';
+};
+
+const success = {
+  pause: 'New automated work paused.',
+  resume: 'Automatic work resumed.',
+  create: 'Task queued.',
+  queue: 'Task queued.',
+  complete: 'Task marked complete.',
+};
+const emptyTask: WorkRequest = {
+  title: '',
+  desk: 'engineering',
+  priority: 'normal',
+  due: null,
+};
+
+export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
+  const { enabled, available, budget, jobs, schedule } = team;
+  const [desk, setDesk] = useState('');
+  const [stage, setStage] = useState('open');
+  const [draft, setDraft] = useState<WorkRequest | null>(null);
+  const [closing, setClosing] = useState<string | null>(null);
+  const { mutate, isPending, error, isSuccess, variables } = useMutation({
+    mutationFn: (action: WorkAction) => api.workforce(action),
+    retry: false,
+    onSuccess: (_, action) => {
+      if (action.action === 'create') {
+        setDraft(null);
+        setStage('open');
+        setDesk('');
+      }
+      setClosing(null);
+    },
+    onSettled: async () => {
+      await refresh();
+    },
+  });
+  const busy = isPending || !available;
+  const runIds = new Set(runs.map((run) => run.id));
+  const visible = jobs.filter(
+    (job) =>
+      (!desk || job.desk === desk) &&
+      (stage === 'open' ? job.state !== 'completed' : job.state === stage),
+  );
+  const needsReview = jobs.filter((job) => job.state === 'approval').length;
+  const exhausted =
+    budget.used >= budget.limit ||
+    budget.automatedUsed >= budget.automatedLimit ||
+    budget.todayUsed >= budget.todayLimit;
+  const state = !available
+    ? 'Unavailable'
+    : !enabled
+      ? 'Paused'
+      : exhausted
+        ? 'Limit reached'
+        : 'Enabled';
+  return (
+    <>
+      <section className="shift" aria-label="Autonomous work">
+        <div className="row shift-head">
+          <h2>
+            <CalendarClock aria-hidden size={20} />
+            Team schedule{' '}
+            <span
+              className="schedule-state"
+              data-ready={available && enabled && !exhausted}
+            >
+              {state}
+            </span>
+          </h2>
+          <button
+            type="button"
+            className="subtle"
+            disabled={isPending || (!enabled && !available)}
+            onClick={() => mutate({ action: enabled ? 'pause' : 'resume' })}
+          >
+            {enabled ? (
+              <Pause size={14} aria-hidden />
+            ) : (
+              <Play size={14} aria-hidden />
+            )}
+            {enabled ? 'Pause' : 'Resume'}
+          </button>
+        </div>
+        <p className="explain">
+          {!available
+            ? 'The worker is unavailable. New assignments are disabled.'
+            : !enabled
+              ? 'Queued tasks wait until you resume. First activation also queues a Chief of Staff priorities review.'
+              : exhausted
+                ? 'Budget limit reached. Requeue blocked tasks after the reset.'
+                : 'Pause to hold new work. Reviews in progress can finish.'}
+        </p>
+        <div className="shift-grid">
+          <div>
+            <h3>Next reviews · MYT</h3>
+            <ul className="schedule-list">
+              {[...schedule]
+                .sort((a, b) => a.nextAt - b.nextAt)
+                .map(({ desk, title, nextAt }) => (
+                  <li key={desk + title} data-desk={desk}>
+                    <div>
+                      <strong>{desks[desk]}</strong>
+                      <p>{title}</p>
+                    </div>
+                    <time dateTime={new Date(nextAt).toISOString()}>
+                      {time.format(nextAt)}
+                    </time>
+                  </li>
+                ))}
+              {!schedule.length && <li>No reviews scheduled.</li>}
+            </ul>
+          </div>
+          <div>
+            <h3>AI budget · USD reserved</h3>
+            <Allowance
+              name="All AI this month"
+              used={budget.used}
+              limit={budget.limit}
+            />
+            <Allowance
+              name="Automation this month"
+              used={budget.automatedUsed}
+              limit={budget.automatedLimit}
+            />
+            <Allowance
+              name="Automation today"
+              used={budget.todayUsed}
+              limit={budget.todayLimit}
+            />
+            <details>
+              <summary>Monthly automation by desk</summary>
+              {Object.entries(desks).map(([key, name]) => (
+                <p className="row" key={key}>
+                  {name}
+                  <b>
+                    {dollars(budget.desks[key as Desk] ?? 0)}
+                    {budget.deskLimits?.[key as Desk] != null &&
+                      ' / ' + dollars(budget.deskLimits[key as Desk]!)}
+                  </b>
+                </p>
+              ))}
+              <p>
+                Reservations are conservative estimates. All AI includes chat
+                and automated work.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+      <section className="queue" aria-label="Task board">
+        <div className="row shift-head">
+          <h2>Task board</h2>
+          <button
+            type="button"
+            disabled={busy}
+            className="accent"
+            aria-expanded={!!draft}
+            onClick={() => setDraft(draft ? null : emptyTask)}
+          >
+            {draft ? (
+              <>
+                <X size={15} aria-hidden />
+                Cancel
+              </>
+            ) : (
+              <>
+                <Plus size={15} aria-hidden />
+                New task
+              </>
+            )}
+          </button>
+        </div>
+        <p className="explain">
+          WhatsApp <code>reports</code> to find recent work. For task #123, try{' '}
+          <code>queue 123</code> or <code>result 123</code>. Completed reports
+          stay here for 30 days.
+        </p>
+        {draft && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && draft.title.trim())
+                mutate({
+                  action: 'create',
+                  ...draft,
+                  title: draft.title.trim(),
+                });
+            }}
+          >
+            <label className="title-field">
+              Task
+              <input
+                required
+                maxLength={240}
+                value={draft.title}
+                disabled={isPending}
+                placeholder="Draft a launch checklist"
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              />
+            </label>
+            <label>
+              Assign to
+              <select
+                value={draft.desk}
+                disabled={isPending}
+                onChange={(e) =>
+                  setDraft({ ...draft, desk: e.target.value as Desk })
+                }
+              >
+                <DeskOptions />
+              </select>
+            </label>
+            <label>
+              Priority
+              <select
+                value={draft.priority}
+                disabled={isPending}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    priority: e.target.value as WorkRequest['priority'],
+                  })
+                }
+              >
+                <option value="high">High</option>
+                <option value="normal">Normal</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+            <label>
+              Due date (optional)
+              <input
+                type="date"
+                value={draft.due ?? ''}
+                disabled={isPending}
+                onChange={(e) =>
+                  setDraft({ ...draft, due: e.target.value || null })
+                }
+              />
+            </label>
+            <div className="row title-field">
+              <p>
+                Queue a read-only AI review. Keep private information out of the
+                task.
+              </p>
+              <button
+                type="submit"
+                className="accent"
+                disabled={busy || !draft.title.trim()}
+              >
+                Queue task
+              </button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert">{issue(error)}</p>}
+        {isSuccess && <p role="status">{success[variables.action]}</p>}
+        <div className="filters">
+          <select
+            aria-label="Filter task status"
+            value={stage}
+            onChange={(e) => setStage(e.target.value)}
+          >
+            <option value="open">Open tasks</option>
+            {Object.entries(stages).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter task desk"
+            value={desk}
+            onChange={(e) => setDesk(e.target.value)}
+          >
+            <option value="">All desks</option>
+            <DeskOptions />
+          </select>
+          {needsReview > 0 && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setStage('approval');
+                setDesk('');
+              }}
+            >
+              {needsReview} awaiting your review
+            </button>
+          )}
+        </div>
+        {!visible.length ? (
+          <p className="empty">
+            {jobs.length
+              ? 'No matching tasks.'
+              : 'New assignments and scheduled work will appear here.'}
+          </p>
+        ) : (
+          <ul className="jobs">
+            {visible.map((job) => {
+              const runId = 'job-' + job.id;
+              const canQueue =
+                job.state === 'backlog' || job.state === 'blocked';
+              const canClose =
+                job.state !== 'running' && job.state !== 'completed';
+              return (
+                <li key={job.id} data-desk={job.desk}>
+                  <div className="row">
+                    <strong>
+                      {desks[job.desk]} <span>#{job.id}</span>
+                    </strong>
+                    <b data-stage={job.state}>{stages[job.state]}</b>
+                  </div>
+                  <h3>{job.title}</h3>
+                  <p className="job-meta">
+                    <span data-priority={job.priority}>
+                      {job.priority} priority
+                    </span>{' '}
+                    · {job.source === 'owner' ? 'Owner' : 'Scheduled'}
+                    {job.due && ' · Due ' + job.due} ·{' '}
+                    {time.format(job.updatedAt)} MYT
+                  </p>
+                  {job.reason && <p className="reason">{job.reason}</p>}
+                  {job.result && (
+                    <details>
+                      <summary>Read report</summary>
+                      <p>{job.result}</p>
+                    </details>
+                  )}
+                  <div className="actions">
+                    {runIds.has(runId) && (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => viewRun(runId)}
+                      >
+                        <Radio size={15} aria-hidden />
+                        View activity
+                      </button>
+                    )}
+                    {canQueue && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="subtle"
+                        onClick={() => mutate({ action: 'queue', id: job.id })}
+                      >
+                        {job.state === 'blocked' ? 'Retry' : 'Queue review'}
+                      </button>
+                    )}
+                    {canClose &&
+                      (closing === job.id ? (
+                        <>
+                          <span>
+                            This archives the task without taking external
+                            action.
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            className="subtle"
+                            onClick={() => setClosing(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            className="accent"
+                            onClick={() =>
+                              mutate({ action: 'complete', id: job.id })
+                            }
+                          >
+                            Confirm completion
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="subtle"
+                          disabled={isPending}
+                          onClick={() => setClosing(job.id)}
+                        >
+                          Mark complete
+                        </button>
+                      ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

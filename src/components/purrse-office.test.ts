@@ -66,6 +66,38 @@ it('follows cloud handoffs, filters desks, replays, and clears private history o
   expect(document.querySelectorAll('article')).toHaveLength(2);
   document.querySelector<HTMLButtonElement>('#replay')!.click();
   expect(document.querySelector('#status')?.textContent).toContain('Replay');
+  const work = {
+    id: 'job-7',
+    start: at,
+    status: 'quiet',
+    outcome: 'review',
+    events: [
+      { id: 'e1', at, src: 4, dst: 1, kind: 'assign', text: 'Write copy' },
+      { id: 'e2', at, src: 1, dst: 4, kind: 'report', text: 'Draft headline' },
+    ],
+  };
+  update({ ...feed, runs: [...feed.runs, work] });
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      source: window,
+      origin: 'https://other.invalid',
+      data: { type: 'office-run', id: 'job-7' },
+    }),
+  );
+  expect(document.querySelector('#status')?.textContent).toContain('Replay');
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      source: window,
+      origin: location.origin,
+      data: { type: 'office-run', id: 'job-7' },
+    }),
+  );
+  expect(document.querySelector('#log')?.textContent).toContain(
+    'Draft headline',
+  );
+  expect(document.querySelector('#info')?.textContent).toContain(
+    'Chief of Staff review',
+  );
   update(null);
   expect(document.body.textContent).not.toContain('Kaya');
   vi.restoreAllMocks();

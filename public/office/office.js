@@ -679,8 +679,13 @@ function render() {
     offline: 'Connection lost',
     idle: 'Team idle',
     active: working,
-    quiet: 'No recent update',
-    stopped: 'Run interrupted',
+    quiet:
+      r?.outcome === 'queued'
+        ? 'Task queued'
+        : r?.outcome === 'review'
+          ? 'Awaiting review'
+          : 'No recent update',
+    stopped: r?.outcome === 'blocked' ? 'Task blocked' : 'Run interrupted',
     done: selected ? 'Completed run' : 'Team idle',
     replay: 'Replay · ' + replay?.n + ' of ' + r?.events.length,
   };
@@ -722,6 +727,11 @@ function render() {
               : 'Started ' + stamp(r.start) + ' · ' + meta;
   if (r && !replay && online) {
     const outcome = {
+      queued: 'Queued',
+      review: 'Awaiting Chief of Staff review',
+      approval: 'Ready for your review',
+      completed: 'Completed',
+      blocked: 'Blocked',
       replied: 'Accepted by Twilio',
       attempted: 'Delivery pending or unknown',
       'send unconfirmed': 'Send unconfirmed',
@@ -799,11 +809,12 @@ function sync(data) {
   if (old !== runs.map((r) => r.id + r.status).join()) {
     const options = [new Option('Follow latest', '')];
     for (const r of runs) {
-      const question = r.events[0].text;
+      const question = r.events[0]?.text || 'Team run';
       const title = question.slice(0, 38) + (question.length > 38 ? '…' : '');
       options.push(
         new Option(
           (r.status === 'active' ? 'Live · ' : '') +
+            (String(r.id).startsWith('job-') ? 'Task · ' : '') +
             title +
             ' · ' +
             runDate(r.start),
@@ -817,7 +828,11 @@ function sync(data) {
   choose(first, changed);
 }
 function choose(first = false, force = false) {
-  const next = runs.find((r) => r.id === selected) || runs[0] || null;
+  const next =
+    runs.find((r) => r.id === selected) ||
+    runs.find((r) => r.status === 'active') ||
+    runs[0] ||
+    null;
   const switched = next?.id !== current?.id;
   if (switched || first) {
     cancelReplay();
@@ -847,12 +862,18 @@ runSelect.onchange = () => {
 };
 
 window.addEventListener('message', (event) => {
+  if (event.origin !== location.origin || event.source !== parent) return;
   if (
-    event.origin !== location.origin ||
-    event.source !== parent ||
-    event.data?.type !== 'office'
-  )
+    event.data?.type === 'office-run' &&
+    runs.some((run) => run.id === event.data.id)
+  ) {
+    runSelect.value = event.data.id;
+    runSelect.onchange();
+    runSelect.focus({ preventScroll: true });
+    scene.scrollIntoView?.({ block: 'start' });
     return;
+  }
+  if (event.data?.type !== 'office') return;
   for (const field of ['tasks', 'preferences']) {
     const el = $('#' + field);
     const items = event.data.feed?.[field] ?? [];

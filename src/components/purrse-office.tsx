@@ -1,11 +1,13 @@
 import { useRef, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import TeamBoard from './team-board';
 
 export default function PurrseOffice() {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
-  const { data, isError } = useQuery({
+  const [office, setOffice] = useState<Document | null>(null);
+  const { data, isError, refetch } = useQuery({
     queryKey: ['purrse-office'],
     queryFn: ({ signal }) => api.office(signal),
     refetchInterval: 2000,
@@ -15,35 +17,57 @@ export default function PurrseOffice() {
     retry: false,
   });
   useEffect(() => {
-    if (!ready || (!isError && !data)) return;
+    if (!office || (!isError && !data)) return;
     frame.current?.contentWindow?.postMessage(
       { type: 'office', feed: isError ? null : data },
       window.location.origin,
     );
-  }, [ready, data, isError]);
+  }, [office, data, isError]);
   useEffect(() => {
     const el = frame.current,
-      body = el?.contentDocument?.body;
-    if (!ready || !body || !el) return;
+      body = office?.body;
+    if (!body || !el) return;
     const observer = new ResizeObserver(() => {
       el.style.height = Math.ceil(body.getBoundingClientRect().height) + 'px';
     });
     observer.observe(body);
     return () => observer.disconnect();
-  }, [ready]);
+  }, [office]);
+
+  // Owner actions stay in React; messages to the animated room are read-only.
+  const slot = office?.getElementById('workforce');
   return (
-    <iframe
-      ref={frame}
-      onLoad={() => setReady(true)}
-      title="Purrse HQ animated office and conversation history"
-      src="/office/index.html"
-      style={{
-        display: 'block',
-        border: 0,
-        width: '100%',
-        minHeight: 420,
-        background: '#130f1e',
-      }}
-    />
+    <>
+      <iframe
+        ref={frame}
+        onLoad={() => setOffice(frame.current?.contentDocument ?? null)}
+        title="Purrse HQ animated office and conversation history"
+        src="/office/index.html"
+        style={{
+          display: 'block',
+          border: 0,
+          width: '100%',
+          minHeight: 420,
+          background: '#130f1e',
+        }}
+      />
+      {slot &&
+        data?.workforce &&
+        !isError &&
+        createPortal(
+          <TeamBoard
+            team={data.workforce}
+            runs={data.runs}
+            refresh={refetch}
+            viewRun={(id) =>
+              frame.current?.contentWindow?.postMessage(
+                { type: 'office-run', id },
+                window.location.origin,
+              )
+            }
+          />,
+          slot,
+        )}
+    </>
   );
 }

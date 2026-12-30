@@ -374,11 +374,62 @@ export interface ProjectSummary {
   sharedExpenses: string;
   unassignedExpenses: string;
 }
+export type Desk = 'engineering' | 'marketing' | 'operations' | 'chief';
+export interface WorkRequest {
+  desk: Desk;
+  title: string;
+  priority: 'high' | 'normal' | 'low';
+  due: string | null;
+}
+export interface TeamJob extends WorkRequest {
+  id: string;
+  state:
+    | 'backlog'
+    | 'queued'
+    | 'running'
+    | 'review'
+    | 'approval'
+    | 'completed'
+    | 'blocked';
+  source: 'owner' | 'schedule';
+  result: string | null;
+  reason: string | null;
+  updatedAt: number;
+}
+export interface Workforce {
+  available: boolean;
+  enabled: boolean;
+  budget: {
+    used: number;
+    limit: number;
+    automatedUsed: number;
+    automatedLimit: number;
+    todayUsed: number;
+    todayLimit: number;
+    desks: Partial<Record<Desk, number>>;
+    deskLimits?: Partial<Record<Desk, number>>;
+  };
+  schedule: { desk: Desk; title: string; nextAt: number }[];
+  jobs: TeamJob[];
+}
+export type WorkAction =
+  | { action: 'pause' | 'resume' }
+  | ({ action: 'create' } & WorkRequest)
+  | { action: 'queue' | 'complete'; id: string };
+
 export const api = {
   office: (signal: AbortSignal) =>
-    request<{ now: number; runs: unknown[] }>('/purrse/office', {
-      signal,
-      cache: 'no-store',
+    request<{ now: number; runs: { id: string }[]; workforce?: Workforce }>(
+      '/purrse/office',
+      {
+        signal,
+        cache: 'no-store',
+      },
+    ),
+  workforce: (action: WorkAction) =>
+    request<void>('/purrse/workforce', {
+      method: 'POST',
+      body: JSON.stringify(action),
     }),
   projects: {
     ...resource<Project, ProjectInput>('projects'),
