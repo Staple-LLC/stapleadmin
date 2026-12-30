@@ -76,6 +76,7 @@ export default function PurrseOffice() {
             )}
             <TeamBoard
               team={data.workforce}
+              monitoring={data.monitoring}
               runs={data.runs}
               refresh={refetch}
               viewRun={(id) =>

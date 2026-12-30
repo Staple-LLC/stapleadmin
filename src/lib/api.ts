@@ -433,7 +433,7 @@ export interface TeamJob extends WorkRequest {
     | 'approval'
     | 'completed'
     | 'blocked';
-  source: 'owner' | 'schedule';
+  source: 'owner' | 'schedule' | 'monitor';
   result: string | null;
   reason: string | null;
   updatedAt: number;
@@ -445,6 +445,20 @@ export interface ReviewLesson {
   title: string;
   feedback: string;
   updatedAt: number;
+}
+export interface OfficeMonitoring {
+  enabled: boolean;
+  available: boolean;
+  checkedAt: number | null;
+  checks: {
+    id: string;
+    label: string;
+    status: 'healthy' | 'watch' | 'alert' | 'unknown';
+    detail: string;
+    checkedAt: number | null;
+    taskId: string | null;
+    desk: Desk;
+  }[];
 }
 export interface Workforce {
   github?: boolean;
@@ -485,6 +499,7 @@ export type WorkAction =
       desk?: Desk;
     }
   | { action: 'pause' | 'resume' | 'learning-on' | 'learning-off' }
+  | { action: 'monitor-on' | 'monitor-off' }
   | ({ action: 'create' } & WorkRequest)
   | { action: 'queue' | 'complete' | 'forget-lesson'; id: string };
 
@@ -496,6 +511,7 @@ export const api = {
       tasks?: string[];
       preferences?: string[];
       workforce?: Workforce;
+      monitoring?: OfficeMonitoring;
       sources?: OfficeSource[];
     }>('/purrse/office', {
       signal,

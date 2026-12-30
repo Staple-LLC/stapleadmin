@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, it, expect, vi } from 'vitest';
-import type { CodeRun, TeamJob, Workforce } from '../lib/api';
+import type { CodeRun, OfficeMonitoring, TeamJob, Workforce } from '../lib/api';
 import TeamBoard from './team-board';
 
 const action = vi.hoisted(() => vi.fn());
@@ -69,14 +69,15 @@ const example: Workforce = {
     },
   ],
 };
-function mount(team = example) {
+function mount(team = example, monitoring?: OfficeMonitoring) {
   const refresh = vi.fn().mockResolvedValue(null),
     viewRun = vi.fn();
   const client = new QueryClient();
-  const board = (team: Workforce) => (
+  const board = (team: Workforce, feed = monitoring) => (
     <QueryClientProvider client={client}>
       <TeamBoard
         team={team}
+        monitoring={feed}
         runs={[{ id: 'job-3' }]}
         refresh={refresh}
         viewRun={viewRun}
@@ -87,7 +88,8 @@ function mount(team = example) {
   return {
     refresh,
     viewRun,
-    update: (next: Workforce) => rerender(board(next)),
+    update: (next: Workforce, feed?: OfficeMonitoring) =>
+      rerender(board(next, feed)),
   };
 }
 afterEach(() => {
@@ -441,6 +443,7 @@ it('limits code requests to owner-assigned Engineering proposals awaiting review
   const { update } = mount(coding);
   for (const change of [
     { source: 'schedule' },
+    { source: 'monitor' },
     { desk: 'marketing' },
     { state: 'review' },
     { decision: 'approve' },
@@ -581,3 +584,184 @@ it('rejects malformed GitHub identifiers and renders failure details as plain te
   expect(screen.getByText('<i>Check status</i>')).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
 });
+
+const monitor: OfficeMonitoring = {
+  available: true,
+  enabled: false,
+  checkedAt: null,
+  checks: [],
+};
+const monitoringTask: TeamJob = {
+  ...example.jobs[2],
+  source: 'monitor',
+  title: 'Review recurring failures',
+  result: '<b>Internal review</b>',
+};
+const findings: OfficeMonitoring = {
+  ...monitor,
+  enabled: true,
+  checkedAt: at,
+  checks: [
+    {
+      id: 'api',
+      label: 'API health',
+      status: 'healthy',
+      checkedAt: at,
+      desk: 'operations',
+      taskId: null,
+      detail: 'Service is reachable.',
+    },
+    {
+      id: 'product',
+      label: 'Weekly engagement',
+      status: 'unknown',
+      checkedAt: null,
+      desk: 'marketing',
+      taskId: null,
+      detail: 'Limited sample.',
+    },
+    {
+      id: 'tasks',
+      label: 'Pending reviews',
+      status: 'watch',
+      checkedAt: at,
+      desk: 'chief',
+      taskId: '99',
+      detail: 'One observation.',
+    },
+    {
+      id: 'errors',
+      label: 'Mobile errors',
+      status: 'alert',
+      checkedAt: at,
+      desk: 'engineering',
+      taskId: '3',
+      detail: '<em>Confirmed signal</em>',
+    },
+  ],
+};
+const monitoredTeam: Workforce = {
+  ...example,
+  enabled: true,
+  jobs: [monitoringTask],
+};
+
+it('asks before enabling monitoring and respects a paused team', async () => {
+  const { refresh, update } = mount(example, monitor);
+  expect(action).not.toHaveBeenCalled();
+  click('Turn on monitoring');
+  expect(
+    screen.getByText(
+      /aggregate data and check Purrse’s public health endpoint/,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/4 internal reviews a day using your existing AI budget/),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      /won’t send WhatsApp messages or change anything on GitHub/,
+    ),
+  ).toBeTruthy();
+  click('Cancel');
+  expect(action).not.toHaveBeenCalled();
+  click('Turn on monitoring');
+  click('Start monitoring');
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(action).toHaveBeenCalledWith({ action: 'monitor-on' });
+  expect(action).toHaveBeenCalledOnce();
+  update(example, { ...monitor, enabled: true });
+  expect(screen.getByText(/Checks and reviews are paused/)).toBeTruthy();
+  update(monitoredTeam, { ...monitor, enabled: true });
+  expect(screen.getByText('Waiting for the first scan.')).toBeTruthy();
+  expect(screen.queryByText('Healthy')).toBeNull();
+});
+
+it('prevents opt-in offline but permits stopping pending reviews with confirmation', async () => {
+  const { refresh, update } = mount(example, { ...monitor, available: false });
+  click('Turn on monitoring');
+  expect(screen.queryByText('Start monitoring')).toBeNull();
+  update({ ...example, available: false }, { ...findings, available: false });
+  click('Turn off monitoring');
+  expect(screen.getByText(/clear the latest readings/)).toBeTruthy();
+  click('Cancel');
+  expect(action).not.toHaveBeenCalled();
+  click('Turn off monitoring');
+  click('Stop monitoring');
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(action).toHaveBeenCalledWith({ action: 'monitor-off' });
+  expect(action).toHaveBeenCalledOnce();
+});
+
+it('does not expose provider failures or automatically repeat an uncertain change', async () => {
+  action.mockRejectedValue(new Error('private diagnostic'));
+  mount(monitoredTeam, monitor);
+  click('Turn on monitoring');
+  click('Start monitoring');
+  const message = await screen.findByRole('alert');
+  expect(message.textContent).toContain('Check the monitoring status');
+  expect(message.textContent).not.toContain('private diagnostic');
+  expect(action).toHaveBeenCalledOnce();
+});
+
+it('prioritizes alerts, shows MYT times and presents the linked review as plain text', () => {
+  const { update } = mount(monitoredTeam, findings);
+  const area = screen.getByRole('region', { name: 'Automatic monitoring' });
+  expect(screen.getByText('1 alert across 4 checks')).toBeTruthy();
+  expect(screen.getByText('Last scan · 31 Dec, 09:00 MYT')).toBeTruthy();
+  expect(
+    [...area.querySelectorAll('summary b')].map((node) => node.textContent),
+  ).toEqual(['Alert', 'Watching', 'Unknown', 'Healthy']);
+  expect(screen.getByText('Engineering · Task #3 · Completed')).toBeTruthy();
+  fireEvent.click(screen.getByText('Mobile errors'));
+  expect(screen.getByText('<em>Confirmed signal</em>')).toBeTruthy();
+  expect(screen.getByText('<b>Internal review</b>')).toBeTruthy();
+  expect(area.querySelector('em')).toBeNull();
+  expect(screen.getByText('This task is no longer on the board.')).toBeTruthy();
+  update(monitoredTeam, { ...findings, checkedAt: at + 60_000 });
+  expect(area.querySelector('details[open]')).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('explains deferred reviews only for alerts without a task', () => {
+  const { update } = mount(monitoredTeam, findings);
+  expect(screen.queryByText(/Review deferred/)).toBeNull();
+  update(monitoredTeam, {
+    ...findings,
+    checks: findings.checks.map((check) => ({ ...check, taskId: null })),
+  });
+  fireEvent.click(screen.getByText('Mobile errors'));
+  expect(screen.getByText(/daily limit or 24-hour cooldown/)).toBeTruthy();
+  expect(screen.getByText('1 alert across 4 checks')).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('never displays a different type of task as a monitoring report', () => {
+  mount(example, findings);
+  expect(screen.queryByText('<i>report</i>')).toBeNull();
+  expect(
+    screen.getAllByText('This task is no longer on the board.'),
+  ).toHaveLength(2);
+});
+
+it.each(['blocked', 'approval', 'queued'] as const)(
+  'keeps %s monitor tasks read-only even with GitHub enabled',
+  (state) => {
+    mount(
+      {
+        ...monitoredTeam,
+        coding: true,
+        github: true,
+        jobs: [{ ...monitoringTask, state }],
+      },
+      monitor,
+    );
+    expect(screen.getByText(/· Monitoring ·/)).toBeTruthy();
+    expect(screen.queryByText('Mark complete')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.queryByText('Read report & decide')).toBeNull();
+    expect(screen.queryByText('Prepare a code change')).toBeNull();
+    expect(screen.queryByText(/awaiting your review/)).toBeNull();
+    expect(action).not.toHaveBeenCalled();
+  },
+);

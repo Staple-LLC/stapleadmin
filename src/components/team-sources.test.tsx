@@ -150,9 +150,20 @@ it('keeps snapshots out of room messages, supports older feeds and clears source
   fireEvent.load(frame);
   await waitFor(() => expect(doc.body.textContent).toContain('Team schedule'));
   expect(doc.body.textContent).not.toContain('Agent sources');
-  vi.mocked(api.office).mockResolvedValue({ ...legacy, sources: [source] });
+  expect(doc.body.textContent).not.toContain('Automatic monitoring');
+  vi.mocked(api.office).mockResolvedValue({
+    ...legacy,
+    sources: [source],
+    monitoring: {
+      available: true,
+      enabled: false,
+      checkedAt: null,
+      checks: [],
+    },
+  });
   await client.refetchQueries();
   await waitFor(() => expect(doc.body.textContent).toContain('Agent sources'));
+  expect(doc.body.textContent).toContain('Turn on monitoring');
   expect(messages).toHaveBeenLastCalledWith(
     {
       type: 'office',
@@ -165,6 +176,7 @@ it('keeps snapshots out of room messages, supports older feeds and clears source
   await waitFor(() =>
     expect(doc.body.textContent).not.toContain('Agent sources'),
   );
+  expect(doc.body.textContent).not.toContain('Automatic monitoring');
   expect(messages).toHaveBeenLastCalledWith(
     { type: 'office', feed: null },
     window.location.origin,

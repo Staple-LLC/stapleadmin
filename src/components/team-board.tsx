@@ -14,6 +14,7 @@ import {
   api,
   ApiError,
   type Desk,
+  type OfficeMonitoring,
   type ReviewLesson,
   type TeamJob,
   type Workforce,
@@ -21,32 +22,13 @@ import {
   type WorkRequest,
 } from '../lib/api';
 
-const desks: Record<Desk, string> = {
-  engineering: 'Engineering',
-  marketing: 'Marketing',
-  operations: 'Operations',
-  chief: 'Chief of Staff',
-};
-const stages: Record<TeamJob['state'], string> = {
-  backlog: 'Backlog',
-  queued: 'Queued',
-  running: 'In progress',
-  review: 'Chief review',
-  approval: 'Needs your review',
-  completed: 'Completed',
-  blocked: 'Blocked',
-};
+import { desks, stages, time } from './team-labels';
+import TeamMonitoring from './team-monitoring';
+
 const dollars = (cents: number) => '$' + (cents / 100).toFixed(2);
-const time = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
 type Props = {
   team: Workforce;
+  monitoring?: OfficeMonitoring;
   runs: { id: string }[];
   refresh: () => Promise<unknown>;
   viewRun: (id: string) => void;
@@ -390,6 +372,8 @@ function DecisionPanel({
 
 const queuedGitHub = 'GitHub action queued. Check delivery in Completed.';
 const success = {
+  'monitor-on': 'Monitoring turned on.',
+  'monitor-off': 'Monitoring turned off.',
   'learning-on': 'Automatic learning turned on.',
   'learning-off': 'Automatic learning turned off.',
   'forget-lesson': 'Review lesson removed.',
@@ -418,7 +402,13 @@ const emptyTask: WorkRequest = {
   due: null,
 };
 
-export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
+export default function TeamBoard({
+  team,
+  monitoring,
+  runs,
+  refresh,
+  viewRun,
+}: Props) {
   const { enabled, available, budget, jobs, schedule } = team;
   const [desk, setDesk] = useState('');
   const [stage, setStage] = useState('open');
@@ -445,8 +435,14 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
     variables?.action === 'learning-off' ||
     variables?.action === 'learning-on' ||
     variables?.action === 'forget-lesson';
+  const monitorChange =
+    variables?.action === 'monitor-on' || variables?.action === 'monitor-off';
   const notice = error ? (
-    <p role="alert">{issue(error)}</p>
+    <p role="alert">
+      {monitorChange && !(error instanceof ApiError && error.status === 403)
+        ? 'Couldn’t confirm the change. Check the monitoring status before trying again.'
+        : issue(error)}
+    </p>
   ) : (
     isSuccess && <p role="status">{success[variables.action]}</p>
   );
@@ -459,7 +455,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
       (stage === 'open' ? job.state !== 'completed' : taskStage(job) === stage),
   );
   const needsReview = jobs.filter(
-    (job) => taskStage(job) === 'approval',
+    (job) => job.source === 'owner' && taskStage(job) === 'approval',
   ).length;
   const exhausted =
     budget.used >= budget.limit ||
@@ -474,6 +470,17 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
         : 'Enabled';
   return (
     <>
+      {monitoring && (
+        <TeamMonitoring
+          key={String(monitoring.enabled)}
+          monitoring={monitoring}
+          scheduled={enabled}
+          jobs={jobs}
+          busy={isPending}
+          submit={mutate}
+          notice={monitorChange && notice}
+        />
+      )}
       <section className="shift" aria-label="Autonomous work">
         <div className="row shift-head">
           <h2>
@@ -681,7 +688,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
             </div>
           </form>
         )}
-        {!learningChange && notice}
+        {!learningChange && !monitorChange && notice}
         <div className="filters">
           <select
             aria-label="Filter task status"
@@ -741,9 +748,11 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                 job.code?.status !== 'draft';
               const engineering = proposal && job.desk === 'engineering';
               const canQueue =
+                job.source !== 'monitor' &&
                 !job.code &&
                 (job.state === 'backlog' || job.state === 'blocked');
               const canClose =
+                job.source !== 'monitor' &&
                 current !== 'code' &&
                 current !== 'running' &&
                 current !== 'completed' &&
@@ -765,7 +774,12 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                     <span data-priority={job.priority}>
                       {job.priority} priority
                     </span>{' '}
-                    · {job.source === 'owner' ? 'Owner' : 'Scheduled'}
+                    ·{' '}
+                    {job.source === 'owner'
+                      ? 'Owner'
+                      : job.source === 'monitor'
+                        ? 'Monitoring'
+                        : 'Scheduled'}
                     {job.due && ' · Due ' + job.due} ·{' '}
                     {time.format(job.updatedAt)} MYT
                   </p>
@@ -802,7 +816,7 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                     </p>
                   )}
                   {job.reason && <p className="reason">{job.reason}</p>}
-                  {job.code && (
+                  {job.source === 'owner' && job.code && (
                     <CodeProgress
                       key={job.code.commitSha}
                       id={job.id}

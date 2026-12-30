@@ -1115,3 +1115,49 @@ main {
     grid-column: 2;
   }
 }
+
+.monitoring .shift-head {
+  margin-bottom: 6px;
+}
+.monitoring .monitor-message {
+  margin-top: 6px;
+  font-weight: 650;
+}
+.monitor-scan {
+  margin: 14px 0 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.monitor-scan time,
+.monitoring summary small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+}
+.monitoring details {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.monitoring [data-health='healthy'] {
+  --signal: var(--mint);
+}
+.monitoring [data-health='watch'] {
+  --signal: var(--yellow);
+}
+.monitoring [data-health='unknown'] {
+  --signal: var(--dim);
+}
+.monitoring .source-grid summary svg:first-child {
+  color: var(--signal);
+}
+.monitor-report {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+  white-space: pre-wrap;
+}
+.monitor-report h3 {
+  color: var(--team);
+  font-size: 14px;
+  margin: 0 0 6px;
+}
