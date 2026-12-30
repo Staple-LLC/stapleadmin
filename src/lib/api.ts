@@ -397,6 +397,10 @@ export interface WorkRequest {
   due: string | null;
 }
 export interface TeamJob extends WorkRequest {
+  decision?: string | null;
+  followup?: string | null;
+  delivery?: string | null;
+  githubNumber?: string | null;
   id: string;
   state:
     | 'backlog'
@@ -412,6 +416,7 @@ export interface TeamJob extends WorkRequest {
   updatedAt: number;
 }
 export interface Workforce {
+  github?: boolean;
   available: boolean;
   enabled: boolean;
   budget: {
@@ -428,6 +433,20 @@ export interface Workforce {
   jobs: TeamJob[];
 }
 export type WorkAction =
+  | {
+      action:
+        | 'approve'
+        | 'reject'
+        | 'delegate'
+        | 'revise'
+        | 'issue-mobile'
+        | 'issue-backend'
+        | 'draft-mobile'
+        | 'draft-backend';
+      id: string;
+      title?: string;
+      desk?: Desk;
+    }
   | { action: 'pause' | 'resume' }
   | ({ action: 'create' } & WorkRequest)
   | { action: 'queue' | 'complete'; id: string };

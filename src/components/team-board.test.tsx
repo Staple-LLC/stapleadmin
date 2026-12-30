@@ -165,3 +165,72 @@ it('explains that blocked work needs a retry and still allows pausing', async ()
   await screen.findByText('New automated work paused.');
   expect(action).toHaveBeenCalledWith({ action: 'pause' });
 });
+function proposal(github = false) {
+  mount({
+    ...example,
+    enabled: true,
+    github,
+    jobs: [
+      {
+        ...example.jobs[0],
+        desk: 'engineering',
+        state: 'approval',
+        result: 'Sample report',
+      },
+    ],
+  });
+  fireEvent.click(screen.getByText('Read report & decide'));
+}
+it('separates approval from publication when GitHub is off', async () => {
+  proposal();
+  expect(screen.queryByText('Create mobile issue')).toBeNull();
+  click('Approve internally');
+  await screen.findByText('Approved internally.');
+  expect(action).toHaveBeenCalledWith({ action: 'approve', id: '1' });
+});
+it('requests a new revision with owner feedback', async () => {
+  proposal();
+  fireEvent.change(screen.getByLabelText('Review decision'), {
+    target: { value: 'revise' },
+  });
+  fireEvent.change(screen.getByLabelText('Instructions'), {
+    target: { value: 'Shorter please' },
+  });
+  click('Request changes');
+  await screen.findByText('Revision queued.');
+  expect(action).toHaveBeenCalledWith({
+    action: 'revise',
+    title: 'Shorter please',
+    id: '1',
+  });
+});
+it('shows the exact repository before authorizing a draft', async () => {
+  proposal(true);
+  fireEvent.change(screen.getByLabelText('Review decision'), {
+    target: { value: 'draft-backend' },
+  });
+  expect(screen.getByText('Staple-LLC/purrse-backend')).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+  click('Approve & execute');
+  await screen.findByText(/GitHub action queued/);
+  expect(action).toHaveBeenCalledWith({ action: 'draft-backend', id: '1' });
+});
+it('links a completed GitHub delivery to the intended repository', () => {
+  mount({
+    ...example,
+    jobs: [
+      {
+        ...example.jobs[2],
+        decision: 'issue-mobile',
+        delivery: 'created',
+        githubNumber: '31',
+      },
+    ],
+  });
+  fireEvent.change(screen.getByLabelText('Filter task status'), {
+    target: { value: 'completed' },
+  });
+  expect(
+    screen.getByRole('link', { name: 'View #31' }).getAttribute('href'),
+  ).toBe('https://github.com/Staple-LLC/purrse/issues/31');
+});

@@ -88,7 +88,135 @@ const issue = (error: unknown) => {
   return 'Couldn’t confirm the change. Check the task board before trying again.';
 };
 
+const choices = {
+  approve: 'Approve internally',
+  revise: 'Request changes',
+  delegate: 'Delegate',
+  reject: 'Reject',
+  'issue-mobile': 'Create mobile issue',
+  'issue-backend': 'Create backend issue',
+  'draft-mobile': 'Open mobile draft PR',
+  'draft-backend': 'Open backend draft PR',
+};
+function DecisionPanel({
+  job,
+  github,
+  busy,
+  submit,
+}: {
+  job: TeamJob;
+  github: boolean;
+  busy: boolean;
+  submit: (a: WorkAction) => void;
+}) {
+  const [choice, setChoice] = useState<keyof typeof choices>('approve');
+  const [feedback, setFeedback] = useState('');
+  const [desk, setDesk] = useState<Desk>('engineering');
+  const external = choice.includes('-');
+  const follow = choice === 'revise' || choice === 'delegate';
+  const repo = choice.endsWith('mobile') ? 'purrse' : 'purrse-backend';
+  const allowed = github && job.desk === 'engineering';
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (busy || (external && !allowed) || (follow && !feedback.trim()))
+          return;
+        submit({
+          action: choice,
+          id: job.id,
+          ...(follow ? { title: feedback.trim() } : {}),
+          ...(choice === 'delegate' ? { desk } : {}),
+        });
+      }}
+    >
+      <label className="title-field">
+        Review decision
+        <select
+          value={choice}
+          onChange={(e) => setChoice(e.target.value as keyof typeof choices)}
+        >
+          {Object.entries(choices).map(([id, name]) =>
+            !id.includes('-') || allowed ? (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ) : null,
+          )}
+        </select>
+      </label>
+      {choice === 'delegate' && (
+        <label className="title-field">
+          Next desk
+          <select
+            value={desk}
+            onChange={(e) => setDesk(e.target.value as Desk)}
+          >
+            <DeskOptions />
+          </select>
+        </label>
+      )}
+      {follow && (
+        <label className="title-field">
+          Instructions
+          <input
+            required
+            maxLength={240}
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            placeholder="What should the team change or do next?"
+          />
+        </label>
+      )}
+      <p className="title-field">
+        {external ? (
+          <>
+            Shares this title and full report with{' '}
+            <strong>Staple-LLC/{repo}</strong>.{' '}
+            {choice.startsWith('draft')
+              ? 'Uses existing branch purrse-hq/' +
+                job.id +
+                ' into main. No code is written or merged.'
+              : 'Creates one GitHub issue.'}
+          </>
+        ) : follow ? (
+          'Creates a new numbered task for review. The original stays in Completed.'
+        ) : choice === 'reject' ? (
+          'Closes this proposal as rejected.'
+        ) : (
+          'Saves this report as approved in Completed. Nothing is shared externally.'
+        )}
+      </p>
+      {job.desk === 'engineering' && !github && (
+        <small className="title-field">
+          GitHub actions require an enabled schedule and a separate write key.
+        </small>
+      )}
+      <div className="title-field actions">
+        <button
+          type="submit"
+          className="accent"
+          disabled={
+            busy || (external && !allowed) || (follow && !feedback.trim())
+          }
+        >
+          {external ? 'Approve & execute' : choices[choice]}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const queuedGitHub = 'GitHub action queued. Check delivery in Completed.';
 const success = {
+  approve: 'Approved internally.',
+  reject: 'Proposal rejected.',
+  revise: 'Revision queued.',
+  delegate: 'Follow-up assigned.',
+  'issue-mobile': queuedGitHub,
+  'issue-backend': queuedGitHub,
+  'draft-mobile': queuedGitHub,
+  'draft-backend': queuedGitHub,
   pause: 'New automated work paused.',
   resume: 'Automatic work resumed.',
   create: 'Task queued.',
@@ -409,11 +537,67 @@ export default function TeamBoard({ team, runs, refresh, viewRun }: Props) {
                     {job.due && ' · Due ' + job.due} ·{' '}
                     {time.format(job.updatedAt)} MYT
                   </p>
+                  {job.decision && (
+                    <p className="job-meta">
+                      {(
+                        {
+                          approve: 'Approved internally',
+                          reject: 'Rejected',
+                          complete: 'Archived',
+                          revise: 'Revision requested',
+                          delegate: 'Delegated',
+                          'issue-mobile': 'Mobile issue',
+                          'issue-backend': 'Backend issue',
+                          'draft-mobile': 'Mobile draft PR',
+                          'draft-backend': 'Backend draft PR',
+                        } as Record<string, string>
+                      )[job.decision] ?? job.decision}
+                      {job.followup && ' · Next task #' + job.followup}
+                      {job.delivery && ' · GitHub ' + job.delivery}
+                      {job.githubNumber && (
+                        <>
+                          {' '}
+                          <a
+                            className="link"
+                            href={
+                              'https://github.com/Staple-LLC/' +
+                              (job.decision.endsWith('-mobile')
+                                ? 'purrse'
+                                : 'purrse-backend') +
+                              (job.decision.startsWith('draft-')
+                                ? '/pull/'
+                                : '/issues/') +
+                              job.githubNumber
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            View #{job.githubNumber}
+                          </a>
+                        </>
+                      )}
+                      {['unconfirmed', 'failed', 'attempted'].includes(
+                        job.delivery ?? '',
+                      ) && ' · Check GitHub before taking further action.'}
+                    </p>
+                  )}
                   {job.reason && <p className="reason">{job.reason}</p>}
                   {job.result && (
                     <details>
-                      <summary>Read report</summary>
+                      <summary>
+                        {job.state === 'approval'
+                          ? 'Read report & decide'
+                          : 'Read report'}
+                      </summary>
                       <p>{job.result}</p>
+                      {job.state === 'approval' && (
+                        <DecisionPanel
+                          job={job}
+                          github={!!team.github && enabled && available}
+                          busy={isPending}
+                          submit={mutate}
+                        />
+                      )}
                     </details>
                   )}
                   <div className="actions">
