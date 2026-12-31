@@ -94,3 +94,47 @@ it('requests a server-side source refresh with the current session and no provid
     },
   );
 });
+
+it('reads both private HQ panels with the current session and bypasses caches', async () => {
+  const { signal } = new AbortController();
+  await api.getWhatsAppAlerts(signal);
+  await api.getOutcomes(signal);
+  for (const path of ['whatsapp/alerts', 'outcomes']) {
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/purrse/' + path),
+      expect.objectContaining({
+        signal,
+        cache: 'no-store',
+        headers: { Authorization: 'Bearer current-supabase-token' },
+      }),
+    );
+  }
+});
+
+it('writes only alert options and records an outcome using the task ID and metric', async () => {
+  const settings = {
+    enabled: true,
+    morning: true,
+    urgent: true,
+    approvals: false,
+    evening: false,
+    weekly: false,
+  };
+  const measurement = { taskId: '12', metric: 'onboarding' };
+  await api.updateWhatsAppAlerts(settings);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(api.startOutcome(measurement)).resolves.toBeUndefined();
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    expect.stringContaining('/api/v1/purrse/whatsapp/alerts'),
+    expect.objectContaining({ method: 'PUT', body: JSON.stringify(settings) }),
+  );
+  expect(fetch).toHaveBeenNthCalledWith(
+    2,
+    expect.stringContaining('/api/v1/purrse/outcomes'),
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify(measurement),
+    }),
+  );
+});

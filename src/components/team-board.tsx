@@ -28,6 +28,7 @@ import TeamMonitoring from './team-monitoring';
 const dollars = (cents: number) => '$' + (cents / 100).toFixed(2);
 type Props = {
   team: Workforce;
+  children?: ReactNode;
   monitoring?: OfficeMonitoring;
   runs: { id: string }[];
   refresh: () => Promise<unknown>;
@@ -188,8 +189,8 @@ function ReviewLearning({
                 {confirm === lesson.id ? (
                   <div className="actions learning-confirm">
                     <p>
-                      Forget this lesson? The task and its activity will stay in
-                      history.
+                      Forget this lesson and any outcome linked to it? The task
+                      and its activity will stay in history.
                     </p>
                     <button
                       className="subtle"
@@ -392,10 +393,14 @@ const success = {
   pause: 'New automated work paused.',
   resume: 'Automatic work resumed.',
   create: 'Task queued.',
+  'create-team':
+    'Team review queued. Watch the specialists in the office when work starts.',
   queue: 'Task queued.',
   complete: 'Task marked complete.',
 };
-const emptyTask: WorkRequest = {
+type TaskDraft = WorkRequest & { specialists: boolean };
+const emptyTask: TaskDraft = {
+  specialists: false,
   title: '',
   desk: 'engineering',
   priority: 'normal',
@@ -403,6 +408,7 @@ const emptyTask: WorkRequest = {
 };
 
 export default function TeamBoard({
+  children,
   team,
   monitoring,
   runs,
@@ -412,13 +418,27 @@ export default function TeamBoard({
   const { enabled, available, budget, jobs, schedule } = team;
   const [desk, setDesk] = useState('');
   const [stage, setStage] = useState('open');
-  const [draft, setDraft] = useState<WorkRequest | null>(null);
+  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const canAddTeam =
+    team.dynamicTeams === true && draft?.desk === 'engineering';
+  const teamUnavailable = draft?.specialists && !canAddTeam;
+  const crossStack =
+    draft &&
+    /\b(app|mobile|screen|ui|ios|frontend)\b/i.test(draft.title) &&
+    /\b(api|server|backend|database|sync|supabase)\b/i.test(draft.title);
+  const capacity = Math.min(
+    budget.limit - budget.used,
+    budget.automatedLimit - budget.automatedUsed,
+    budget.todayLimit - budget.todayUsed,
+    (budget.deskLimits?.engineering ?? budget.automatedLimit) -
+      (budget.desks.engineering ?? 0),
+  );
   const [closing, setClosing] = useState<string | null>(null);
   const { mutate, isPending, error, isSuccess, variables } = useMutation({
     mutationFn: (action: WorkAction) => api.workforce(action),
     retry: false,
     onSuccess: (_, action) => {
-      if (action.action === 'create') {
+      if (action.action === 'create' || action.action === 'create-team') {
         setDraft(null);
         setStage('open');
         setDesk('');
@@ -511,7 +531,7 @@ export default function TeamBoard({
           {!available
             ? 'The worker is unavailable. New assignments are disabled.'
             : !enabled
-              ? 'Queued tasks wait until you resume. First activation also queues a Chief of Staff priorities review.'
+              ? 'Queued tasks and any enabled WhatsApp alerts wait until you resume. First activation also queues a Chief of Staff priorities review.'
               : exhausted
                 ? 'Budget limit reached. Requeue blocked tasks after the reset.'
                 : 'Pause to hold new work. Reviews in progress can finish.'}
@@ -573,6 +593,7 @@ export default function TeamBoard({
           </div>
         </div>
       </section>
+      {children}
       {typeof team.learning === 'boolean' && (
         <ReviewLearning
           learning={team.learning}
@@ -614,12 +635,14 @@ export default function TeamBoard({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!busy && draft.title.trim())
-                mutate({
-                  action: 'create',
-                  ...draft,
-                  title: draft.title.trim(),
-                });
+              if (busy || teamUnavailable || !draft.title.trim()) return;
+              const { specialists, ...fields } = draft;
+              const task = { ...fields, title: fields.title.trim() };
+              mutate(
+                specialists
+                  ? { ...task, action: 'create-team', desk: 'engineering' }
+                  : { ...task, action: 'create' },
+              );
             }}
           >
             <label className="title-field">
@@ -639,7 +662,11 @@ export default function TeamBoard({
                 value={draft.desk}
                 disabled={isPending}
                 onChange={(e) =>
-                  setDraft({ ...draft, desk: e.target.value as Desk })
+                  setDraft({
+                    ...draft,
+                    desk: e.target.value as Desk,
+                    specialists: false,
+                  })
                 }
               >
                 <DeskOptions />
@@ -673,6 +700,67 @@ export default function TeamBoard({
                 }
               />
             </label>
+            {canAddTeam && (
+              <label className="title-field team-option">
+                <input
+                  type="checkbox"
+                  aria-labelledby="team-option-name"
+                  aria-describedby="team-option-detail"
+                  checked={draft.specialists}
+                  disabled={isPending}
+                  onChange={(e) =>
+                    setDraft({ ...draft, specialists: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong id="team-option-name">
+                    Bring in three specialists
+                  </strong>
+                  <span id="team-option-detail">
+                    Backend, Frontend and QA review this task in parallel. The
+                    Engineering lead combines their findings for the Chief of
+                    Staff.
+                    {draft.specialists && (
+                      <span>
+                        The first pass reserves $0.05. Retries count toward the
+                        same AI budget. This review won’t change code. You can
+                        get an approval alert if you’ve enabled WhatsApp alerts.
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </label>
+            )}
+            {canAddTeam && draft.title.trim() && (
+              <div className="actions title-field">
+                <button
+                  type="button"
+                  className="subtle"
+                  disabled={isPending}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      specialists: !!crossStack && capacity >= 5,
+                    })
+                  }
+                >
+                  Choose team for me
+                </button>
+                <p>
+                  {!crossStack
+                    ? 'A single lead can start this review.'
+                    : capacity < 5
+                      ? 'Limited budget remaining. Start with one lead.'
+                      : 'This touches both app and server. A parallel review can cover both and QA.'}
+                </p>
+              </div>
+            )}
+            {teamUnavailable && (
+              <p className="title-field" role="alert">
+                Team reviews are unavailable. Wait for access to return or start
+                a new task.
+              </p>
+            )}
             <div className="row title-field">
               <p>
                 Queue a read-only AI review. Keep private information out of the
@@ -681,9 +769,9 @@ export default function TeamBoard({
               <button
                 type="submit"
                 className="accent"
-                disabled={busy || !draft.title.trim()}
+                disabled={busy || teamUnavailable || !draft.title.trim()}
               >
-                Queue task
+                {draft.specialists ? 'Queue team review' : 'Queue task'}
               </button>
             </div>
           </form>
@@ -780,6 +868,7 @@ export default function TeamBoard({
                       : job.source === 'monitor'
                         ? 'Monitoring'
                         : 'Scheduled'}
+                    {job.specialists && ' · Backend, Frontend & QA'}
                     {job.due && ' · Due ' + job.due} ·{' '}
                     {time.format(job.updatedAt)} MYT
                   </p>
@@ -871,7 +960,11 @@ export default function TeamBoard({
                         className="subtle"
                         onClick={() => mutate({ action: 'queue', id: job.id })}
                       >
-                        {job.state === 'blocked' ? 'Retry' : 'Queue review'}
+                        {job.state === 'blocked'
+                          ? job.specialists
+                            ? 'Retry team review'
+                            : 'Retry'
+                          : 'Queue review'}
                       </button>
                     )}
                     {canClose &&

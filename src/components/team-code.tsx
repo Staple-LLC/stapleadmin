@@ -62,6 +62,19 @@ function CodeFile({ file, branch }: { file: CodeTarget; branch?: string }) {
 
 export function CodeRequest({ id, team, busy, submit }: Props) {
   const [selection, setSelection] = useState('');
+  const [acceptance, setAcceptance] = useState('');
+  const [test, setTest] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const ready =
+    confirmed &&
+    acceptance.trim().length >= 8 &&
+    test.trim().length >= 8 &&
+    acceptance.trim().toLowerCase() !== test.trim().toLowerCase();
+  const reset = () => {
+    setConfirmed(false);
+    setTest('');
+    setAcceptance('');
+  };
   if (team.coding === undefined) return null;
   const files =
     team.targets?.filter(({ repo, path }) => repository(repo) && path) ?? [];
@@ -77,12 +90,18 @@ export function CodeRequest({ id, team, busy, submit }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!file || busy) return;
+          if (!file || busy || !ready) return;
+          reset();
           setSelection('');
           submit({
             action: file.repo === 'mobile' ? 'code-mobile' : 'code-backend',
             id,
             title: file.path,
+            plan: {
+              acceptance: acceptance.trim(),
+              test: test.trim(),
+              confirmed: true,
+            },
           });
         }}
       >
@@ -91,7 +110,10 @@ export function CodeRequest({ id, team, busy, submit }: Props) {
           <select
             required
             value={file ? selection : ''}
-            onChange={(e) => setSelection(e.target.value)}
+            onChange={(e) => {
+              reset();
+              setSelection(e.target.value);
+            }}
           >
             <option value="">Choose one file…</option>
             {files.map((target) => (
@@ -106,17 +128,64 @@ export function CodeRequest({ id, team, busy, submit }: Props) {
           <>
             <CodeFile file={file} />
             <p className="title-field">
-              Share this file, the task and its report with OpenAI and reserve
-              $0.01 from the AI budget? Engineering will create a separate
-              branch <code>purrse-hq/code-{id}</code> on GitHub and run
-              automated checks there.
+              Review scope, risks and steps above. Request a revision if
+              anything is unclear. Use synthetic examples and leave out personal
+              details.
+            </p>
+            <label className="title-field">
+              Expected result
+              <input
+                value={acceptance}
+                required
+                minLength={8}
+                maxLength={180}
+                onChange={(e) => {
+                  setAcceptance(e.target.value);
+                  setConfirmed(false);
+                }}
+                placeholder="A blank amount stays empty instead of showing zero"
+              />
+            </label>
+            <label className="title-field">
+              Regression test
+              <input
+                value={test}
+                required
+                minLength={8}
+                maxLength={180}
+                onChange={(e) => {
+                  setTest(e.target.value);
+                  setConfirmed(false);
+                }}
+                placeholder="Clear the amount and check the placeholder"
+              />
+            </label>
+            <p className="title-field">
+              Share this file, plan, task and report with OpenAI? Allow up to
+              $0.08 from the AI budget for the proposal, independent reviews and
+              up to three repairs. After review passes, Engineering will create
+              a separate branch <code>purrse-hq/code-{id}</code> on GitHub and
+              run automated checks there.
             </p>
             <p className="title-field">
               You decide whether to open a draft PR after checks pass. The team
               won’t change main, merge or deploy.
             </p>
+            <label className="title-field team-option">
+              <input
+                type="checkbox"
+                required
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              I’ve reviewed the plan and resolved the open questions.
+            </label>
             <div className="title-field actions">
-              <button type="submit" className="accent" disabled={busy}>
+              <button
+                type="submit"
+                className="accent"
+                disabled={busy || !ready}
+              >
                 <GitBranch size={16} aria-hidden />
                 Confirm & run checks
               </button>

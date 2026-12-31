@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import TeamSources from './team-sources';
+import TeamMemory from './team-memory';
 import TeamBoard from './team-board';
+import TeamNotifications from './team-notifications';
+import TeamPerformance from './team-performance';
 
 export default function PurrseOffice() {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -103,7 +106,16 @@ export default function PurrseOffice() {
                   window.location.origin,
                 )
               }
-            />
+            >
+              <TeamNotifications
+                scheduled={data.workforce.enabled && data.workforce.available}
+              />
+              <TeamMemory team={data.workforce} />
+              <TeamPerformance
+                team={data.workforce}
+                monitoring={data.monitoring}
+              />
+            </TeamBoard>
           </>,
           slot,
         )}

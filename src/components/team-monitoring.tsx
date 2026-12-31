@@ -138,7 +138,7 @@ export default function TeamMonitoring({
           <p>
             {enabled
               ? 'Stop pending monitoring reviews and clear the latest readings? Existing tasks stay in your history.'
-              : 'Agents read aggregate data and check Purrse’s public health endpoint. They can start up to 4 internal reviews a day using your existing AI budget. Monitoring won’t send WhatsApp messages or change anything on GitHub.'}
+              : 'Agents read aggregate data and check Purrse’s public health endpoint. They can start up to 4 internal reviews a day using your existing AI budget. Monitoring leaves GitHub unchanged. Urgent alerts can reach you on WhatsApp if you enable them separately.'}
           </p>
           <button
             type="button"

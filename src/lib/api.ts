@@ -375,6 +375,53 @@ export interface ProjectSummary {
   unassignedExpenses: string;
 }
 export type Desk = 'engineering' | 'marketing' | 'operations' | 'chief';
+export interface WhatsAppAlertSettings {
+  enabled: boolean;
+  morning: boolean;
+  urgent: boolean;
+  approvals: boolean;
+  evening: boolean;
+  weekly: boolean;
+}
+export interface WhatsAppAlerts extends WhatsAppAlertSettings {
+  available: boolean;
+  templateReady: boolean;
+  windowOpen: boolean;
+  attemptsToday: number;
+  alertsToday: number;
+  history: {
+    kind: Exclude<keyof WhatsAppAlertSettings, 'enabled'>;
+    status: 'reserved' | 'sent' | 'failed';
+    at: number;
+  }[];
+}
+export interface OutcomeRequest {
+  taskId: string;
+  metric: string;
+}
+export interface TeamOutcome extends OutcomeRequest {
+  desk: Desk;
+  title: string;
+  status: 'pending' | 'improved' | 'worsened' | 'unchanged' | 'inconclusive';
+  baseline: string;
+  followup: string | null;
+  startedAt: number;
+  dueAt: number;
+  measuredAt: number | null;
+  detail: string;
+}
+export interface OutcomeReport {
+  enabled: boolean;
+  eligible: string[];
+  metrics: {
+    id: string;
+    label: string;
+    source: string;
+    days: number;
+    baseline: string | null;
+  }[];
+  outcomes: TeamOutcome[];
+}
 export interface OfficeSource {
   id: 'posthog' | 'sentry' | 'mobile' | 'backend';
   status:
@@ -419,6 +466,7 @@ export interface CodeRun extends CodeTarget {
   reason: string | null;
 }
 export interface TeamJob extends WorkRequest {
+  specialists?: boolean;
   code?: CodeRun | null;
   decision?: string | null;
   followup?: string | null;
@@ -434,6 +482,7 @@ export interface TeamJob extends WorkRequest {
     | 'completed'
     | 'blocked';
   source: 'owner' | 'schedule' | 'monitor';
+  monitorId?: string | null;
   result: string | null;
   reason: string | null;
   updatedAt: number;
@@ -461,6 +510,7 @@ export interface OfficeMonitoring {
   }[];
 }
 export interface Workforce {
+  dynamicTeams?: boolean;
   github?: boolean;
   coding?: boolean;
   targets?: CodeTarget[];
@@ -482,7 +532,12 @@ export interface Workforce {
   jobs: TeamJob[];
 }
 export type WorkAction =
-  | { action: 'code-mobile' | 'code-backend'; id: string; title: string }
+  | {
+      action: 'code-mobile' | 'code-backend';
+      id: string;
+      title: string;
+      plan: { acceptance: string; test: string; confirmed: true };
+    }
   | { action: 'code-draft' | 'code-cancel'; id: string }
   | {
       action:
@@ -501,9 +556,39 @@ export type WorkAction =
   | { action: 'pause' | 'resume' | 'learning-on' | 'learning-off' }
   | { action: 'monitor-on' | 'monitor-off' }
   | ({ action: 'create' } & WorkRequest)
+  | ({ action: 'create-team'; desk: 'engineering' } & WorkRequest)
   | { action: 'queue' | 'complete' | 'forget-lesson'; id: string };
 
 export const api = {
+  getWhatsAppAlerts: (signal: AbortSignal) =>
+    request<WhatsAppAlerts>('/purrse/whatsapp/alerts', {
+      signal,
+      cache: 'no-store',
+    }),
+  updateWhatsAppAlerts: (settings: WhatsAppAlertSettings) =>
+    request<WhatsAppAlerts>('/purrse/whatsapp/alerts', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
+  projectMemory: (signal: AbortSignal) =>
+    request<{
+      enabled: boolean;
+      entries: {
+        taskId: string;
+        desk: Desk;
+        kind: 'handoff' | 'milestone' | 'decision' | 'lesson';
+        title: string;
+        summary: string;
+        updatedAt: number;
+      }[];
+    }>('/purrse/memory', { signal, cache: 'no-store' }),
+  getOutcomes: (signal: AbortSignal) =>
+    request<OutcomeReport>('/purrse/outcomes', { signal, cache: 'no-store' }),
+  startOutcome: (selection: OutcomeRequest) =>
+    request<void>('/purrse/outcomes', {
+      method: 'POST',
+      body: JSON.stringify(selection),
+    }),
   qaStatus: (signal: AbortSignal) =>
     request<{ tester?: unknown }>('/purrse/qa', { signal, cache: 'no-store' }),
   office: (signal: AbortSignal) =>

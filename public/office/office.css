@@ -1249,3 +1249,69 @@ main {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+#workforce .performance h2 {
+  margin-bottom: 6px;
+}
+.performance h3 {
+  margin: 20px 0 4px;
+  font-size: 17px;
+}
+#workforce .desk-results,
+#workforce .outcomes {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+}
+#workforce .outcomes {
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+}
+.performance li[data-desk] {
+  border-radius: 11px;
+  background: #181225;
+  border: 1px solid var(--line);
+  padding: 14px;
+  font-size: 14px;
+}
+.performance dl {
+  margin: 10px 0 0;
+}
+.performance dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  padding-block: 3px;
+  color: var(--dim);
+}
+.performance dd,
+.performance p b {
+  color: var(--cream);
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.performance .outcomes h4 {
+  margin: 8px 0;
+  font-size: 16px;
+}
+.performance .outcomes p:last-child {
+  margin-top: 7px;
+  color: var(--muted);
+}
+.performance [data-outcome='pending'] {
+  color: var(--yellow);
+}
+.performance [data-outcome='improved'] {
+  color: var(--mint);
+}
+.performance [data-outcome='worsened'] {
+  color: var(--coral);
+}
+.performance details {
+  font-size: 14px;
+}
+.performance .title-field {
+  overflow-wrap: anywhere;
+}

@@ -126,6 +126,120 @@ it('queues a trimmed owner assignment with a desk, date and priority', async () 
     due: '2027-01-02',
   });
 });
+const teamReady = { ...example, enabled: true, dynamicTeams: true };
+const specialistsOption = () =>
+  screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'Bring in three specialists',
+  });
+it('queues a parallel advisory review only for the selected task', async () => {
+  const { refresh } = mount(teamReady);
+  click('New task');
+  expect(specialistsOption().checked).toBe(false);
+  const change = (label: string | RegExp, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change('Task', '  Review split receipts  ');
+  change(/Priority/, 'high');
+  change(/Due date/, '2027-01-03');
+  fireEvent.click(specialistsOption());
+  expect(screen.getByText(/Backend, Frontend and QA review/)).toBeTruthy();
+  expect(screen.getByText(/first pass reserves \$0.05/)).toBeTruthy();
+  expect(
+    screen.getByText(/Retries count toward the same AI budget/),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/won’t change code. You can get an approval alert/),
+  ).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+  click('Queue team review');
+  await screen.findByText(/Team review queued/);
+  expect(action).toHaveBeenCalledOnce();
+  expect(action).toHaveBeenCalledWith({
+    action: 'create-team',
+    desk: 'engineering',
+    title: 'Review split receipts',
+    priority: 'high',
+    due: '2027-01-03',
+  });
+  expect(refresh).toHaveBeenCalledOnce();
+  click('New task');
+  expect(specialistsOption().checked).toBe(false);
+});
+it('clears specialist opt-in when changing desk or cancelling a draft', async () => {
+  mount(teamReady);
+  const selectDesk = (value: string) =>
+    fireEvent.change(screen.getByLabelText(/Assign to/), { target: { value } });
+  click('New task');
+  fireEvent.click(specialistsOption());
+  click('Cancel');
+  click('New task');
+  expect(specialistsOption().checked).toBe(false);
+  fireEvent.click(specialistsOption());
+  selectDesk('operations');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  selectDesk('engineering');
+  expect(specialistsOption().checked).toBe(false);
+  fireEvent.change(screen.getByLabelText('Task'), {
+    target: { value: 'Review OCR' },
+  });
+  click('Queue task');
+  await screen.findByText('Task queued.');
+  expect(action).toHaveBeenCalledWith({
+    action: 'create',
+    title: 'Review OCR',
+    desk: 'engineering',
+    priority: 'normal',
+    due: null,
+  });
+});
+it('keeps old servers compatible and prevents accidental downgrade after a refresh', () => {
+  const { update } = mount();
+  click('New task');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  update(teamReady);
+  const field = screen.getByLabelText<HTMLInputElement>('Task');
+  fireEvent.change(field, { target: { value: 'Check the release' } });
+  fireEvent.click(specialistsOption());
+  update({ ...teamReady, dynamicTeams: false });
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Team reviews are unavailable',
+  );
+  fireEvent.submit(field.form!);
+  expect(action).not.toHaveBeenCalled();
+});
+it('marks team assignments on the board through completion and preserves replay', () => {
+  const { viewRun } = mount({
+    ...teamReady,
+    jobs: [
+      { ...example.jobs[2], source: 'owner', specialists: true },
+      ...example.jobs.slice(0, 2),
+    ],
+  });
+  expect(screen.queryByText(/Backend, Frontend & QA/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Filter task status'), {
+    target: { value: 'completed' },
+  });
+  expect(screen.getByText(/Backend, Frontend & QA/)).toBeTruthy();
+  click('View activity');
+  expect(viewRun).toHaveBeenCalledWith('job-3');
+});
+it('retries a blocked team review on the original assignment', async () => {
+  mount({
+    ...teamReady,
+    jobs: [
+      {
+        ...example.jobs[2],
+        source: 'owner',
+        state: 'blocked',
+        specialists: true,
+      },
+    ],
+  });
+  click('Retry team review');
+  await screen.findByText('Task queued.');
+  expect(action).toHaveBeenCalledOnce();
+  expect(action).toHaveBeenCalledWith({ action: 'queue', id: '3' });
+});
 it('filters by status, escapes reports and opens recorded activity', () => {
   const { viewRun } = mount();
   expect(screen.queryByText('Test plan')).toBeNull();
@@ -410,19 +524,27 @@ it.each([mobile, backend])(
         'Staple-LLC/purrse' + (repo === 'mobile' ? '' : '-backend'),
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText(
-        /Share this file, the task and its report with OpenAI and reserve \$0.01/,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/Allow up to \$0.08/)).toBeTruthy();
     expect(screen.getByText('purrse-hq/code-1')).toBeTruthy();
     expect(action).not.toHaveBeenCalled();
+    click('Confirm & run checks');
+    expect(action).not.toHaveBeenCalled();
+    const acceptance = 'Display the calendar date',
+      test = 'Check the first day of January';
+    fireEvent.change(screen.getByLabelText('Expected result'), {
+      target: { value: acceptance },
+    });
+    fireEvent.change(screen.getByLabelText('Regression test'), {
+      target: { value: test },
+    });
+    fireEvent.click(screen.getByLabelText(/reviewed the plan/));
     click('Confirm & run checks');
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(action).toHaveBeenCalledWith({
       action: 'code-' + repo,
       id: task.id,
       title: path,
+      plan: { acceptance, test, confirmed: true },
     });
     expect(action).toHaveBeenCalledOnce();
   },
@@ -660,7 +782,7 @@ it('asks before enabling monitoring and respects a paused team', async () => {
   ).toBeTruthy();
   expect(
     screen.getByText(
-      /won’t send WhatsApp messages or change anything on GitHub/,
+      /Urgent alerts can reach you on WhatsApp if you enable them separately/,
     ),
   ).toBeTruthy();
   click('Cancel');
@@ -765,3 +887,17 @@ it.each(['blocked', 'approval', 'queued'] as const)(
     expect(action).not.toHaveBeenCalled();
   },
 );
+
+it('selects parallel review only for cross-stack work with room in the budget and leaves queueing to the owner', () => {
+  const { update } = mount(teamReady);
+  click('New task');
+  fireEvent.change(screen.getByLabelText('Task'), {
+    target: { value: 'Review the iOS receipt screen and backend API' },
+  });
+  click('Choose team for me');
+  expect(specialistsOption().checked).toBe(true);
+  update({ ...teamReady, budget: { ...teamReady.budget, todayUsed: 79 } });
+  click('Choose team for me');
+  expect(specialistsOption().checked).toBe(false);
+  expect(action).not.toHaveBeenCalled();
+});

@@ -59,3 +59,27 @@ Open **Billing** for Customer services, Invoices, Payments and Plans. Use **Serv
 Restart the backend to apply V10/V11 before using Billing. Stripe defaults to DISABLED; configure the backend's `STRIPE_MODE`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_BASE_URL` and optional `STRIPE_FPX_ENABLED` as described in `../stapleadmin-backend/docs/billing.md`. Test invoices and payments are labelled and excluded from your real financial overview. Browser return pages never claim a verified payment. Website and domain cancellation are independent; registrar renewal still requires an actual renewal with the registrar.
 
 Vercel builds use the Staple Admin public Auth origin and publishable key in vite.config.ts. Update the pair together when rotating the public key. Local and Docker builds use the environment settings above.
+
+## Purrse HQ office
+
+Open `/office/index.html#preview` locally to watch a looping sample Engineering review. The sample is client-side only and uses no account data or AI calls. Inside the dashboard, Preview team runs once and yields to incoming live assignments.
+
+Use the owner task board to queue a new Engineering task with **Bring in three specialists**. The control appears when the Staple OS backend reports support for dynamic teams. Deploy the backend with migration V26 before enabling the new frontend. The four permanent desks stay in place. Backend, Frontend and QA work on this review only, then leave after reporting or stopping. Select a desk or a history filter to read the handoffs.
+
+The office reflects the selected run in the owner feed, which refreshes every two seconds. A short assignment can finish between polls. Use **Replay team** to see concurrent assignments together. Typing and the screen graphics illustrate working status without displaying actual code or keystrokes. Reduced motion retains the seat and screen status without animating.
+
+### WhatsApp alerts and team performance
+
+Deploy the Staple OS backend through Flyway V28 before publishing these owner controls. They read the authenticated API without exposing service credentials or forwarding settings to the office animation.
+
+- **WhatsApp alerts** lets the owner choose morning, urgent, approval, evening and weekly messages. Alerts are off by default. Only the paired number receives them. Enabling them requires explicit confirmation of charges. The daily ten-attempt limit includes replies and up to six alert attempts. Use **Turn off alerts** or send **STOP ALERTS** in the paired chat to opt out.
+- **Team performance** shows the last 30 days of closed reports and decisions alongside open work, monthly AI reservations and repeat monitoring checks. A healthy reading cannot confirm who fixed an issue. A reservation is an estimate of potential spending.
+- Approve a recommendation with learning enabled. When it goes live, choose the recommendation and a recent PostHog or Sentry metric under **Team performance**, then select **Confirm live and track**. The team schedule and monitoring must also be enabled. Tracking is available for 21 days after approval. Results follow in seven days, or eight for onboarding. Comparisons expire 30 days after the original approval. **Forget lesson** removes the associated comparison as well.
+
+Run `npm run format:check`, `npm test` and `npm run build` to verify locally. The alert and performance tests use simulated settings and readings.
+
+### Purrse HQ release 9
+
+Deploy the backend through V30 before the dashboard. In **New task**, **Choose team for me** suggests a parallel Engineering review for changes spanning the app and server when the remaining budget supports a first pass. Review the selection before queueing. For code work, resolve questions, choose one file, enter an observable result and a distinct regression test, then confirm the plan. Independent review runs before a test branch can be created. GitHub checks and draft approval remain separate.
+
+**Project memory** shows the handoffs, decisions, milestones and observations available to the team. Turning off learning hides this summary and stops including it in new agent prompts.
