@@ -277,6 +277,31 @@ export interface PdfDocument {
   targetId: string | null;
   targetLabel: string | null;
 }
+export type FeatureScope = 'mobile' | 'backend' | 'both';
+export interface TeamFeature {
+  reservedCents: number;
+  id: string;
+  version: number;
+  brief: string;
+  scope: string;
+  state: string;
+  updatedAt: number;
+  attempt: number;
+  steps: {
+    role: string;
+    status: string;
+    summary: string;
+    url?: string | null;
+  }[];
+  note: string | null;
+}
+export type FeatureAction =
+  | { action: 'create'; scope: FeatureScope; brief: string }
+  | ({ id: string; version: number } & (
+      | { action: 'revise'; brief: string }
+      | { action: 'approve' | 'retry' | 'release' | 'cancel' }
+    ));
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -588,6 +613,21 @@ export const api = {
     request<void>('/purrse/outcomes', {
       method: 'POST',
       body: JSON.stringify(selection),
+    }),
+  features: (signal: AbortSignal) =>
+    request<{ enabled: boolean; features: TeamFeature[] }>('/purrse/features', {
+      signal,
+      cache: 'no-store',
+    }),
+  featureQA: (id: string, signal: AbortSignal) =>
+    request<{ id: string; images: Record<string, string> } | null>(
+      '/purrse/features/' + encodeURIComponent(id) + '/qa',
+      { signal, cache: 'no-store' },
+    ),
+  featureAction: (action: FeatureAction) =>
+    request<void>('/purrse/features', {
+      method: 'POST',
+      body: JSON.stringify(action),
     }),
   qaStatus: (signal: AbortSignal) =>
     request<{ tester?: unknown }>('/purrse/qa', { signal, cache: 'no-store' }),

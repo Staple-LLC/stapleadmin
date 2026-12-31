@@ -11,6 +11,7 @@ import {
   CirclePause,
   ClipboardList,
   Clock3,
+  GitBranch,
   Inbox,
   LayoutDashboard,
   MessagesSquare,
@@ -32,6 +33,10 @@ const pages = [
   ['results', 'Results', ChartColumn],
   ['settings', 'Settings', Settings2],
 ] as const;
+const taskPages = [
+  ['tasks', 'Task board'],
+  ['features', 'Feature builds'],
+] as const;
 const healthPages = [
   ['health', 'Monitoring'],
   ['qa', 'Mac tester'],
@@ -45,6 +50,7 @@ const settingsPages = [
 export type Page =
   | (typeof pages)[number][0]
   | (typeof settingsPages)[number][0]
+  | (typeof taskPages)[number][0]
   | (typeof healthPages)[number][0]
   | 'task';
 
@@ -56,6 +62,7 @@ export type Workspace = {
   testerError: boolean;
   now: number;
   activeRun?: string;
+  featureStatus?: string;
 };
 
 export const taskStage = (job: TeamJob) =>
@@ -187,7 +194,7 @@ export default function OfficeDashboard({
     ? 'health'
     : settingsPages.some(([key]) => key === page)
       ? 'settings'
-      : page === 'task'
+      : page === 'task' || page === 'features'
         ? 'tasks'
         : page;
   const menu =
@@ -195,7 +202,9 @@ export default function OfficeDashboard({
       ? healthPages
       : section === 'settings'
         ? settingsPages
-        : [];
+        : section === 'tasks'
+          ? taskPages
+          : [];
   const activeJob = team.jobs.find((job) => 'job-' + job.id === activeRun);
   const live = Boolean(activeRun);
 
@@ -393,6 +402,11 @@ export default function OfficeDashboard({
             <button className="health-link" onClick={() => go('health')}>
               {alerts ? <TriangleAlert /> : <Activity />}
               Monitoring <b>{health}</b>
+              <ChevronRight />
+            </button>
+            <button className="health-link" onClick={() => go('features')}>
+              <GitBranch />
+              Feature builds <b>{workspace.featureStatus ?? 'View'}</b>
               <ChevronRight />
             </button>
             <button className="health-link" onClick={() => go('qa')}>

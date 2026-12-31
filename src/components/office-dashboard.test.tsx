@@ -9,12 +9,20 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, type TeamJob, type Workforce } from '../lib/api';
+import {
+  api,
+  type TeamFeature,
+  type TeamJob,
+  type Workforce,
+} from '../lib/api';
 import PurrseOffice from './purrse-office';
 
 vi.mock('../lib/api', () => ({
   api: {
     office: vi.fn(),
+    features: vi.fn(),
+    featureAction: vi.fn(),
+    featureQA: vi.fn(),
     qaStatus: vi.fn(),
     workforce: vi.fn(),
     updateWhatsAppAlerts: vi.fn(),
@@ -96,7 +104,9 @@ const team: Workforce = {
     { ...review, id: '14', title: 'Another report', state: 'approval' },
   ],
 };
-async function mount() {
+async function mount(features: TeamFeature[] = [], enabled = true) {
+  vi.mocked(api.features).mockResolvedValue({ features, enabled });
+  vi.mocked(api.featureQA).mockResolvedValue(null);
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -193,4 +203,166 @@ it('switches from desks to activity, resets replay on return and clears private 
   await waitFor(() => expect(root.dataset.view).toBe('loading'));
   expect(root.textContent).not.toContain('Draft launch plan');
   expect(root.textContent).toContain('Retry now');
+});
+const feature: TeamFeature = {
+  id: '123',
+  version: 2,
+  brief: 'Find transactions by merchant',
+  scope: 'mobile',
+  state: 'review',
+  attempt: 1,
+  reservedCents: 6,
+  updatedAt: now,
+  steps: [
+    {
+      role: 'Engineering',
+      status: 'Passed',
+      summary: 'Search tests passed',
+      url: 'https://github.com/Staple-LLC/purrse/actions/runs/10',
+    },
+    {
+      role: 'QA',
+      status: 'Ready',
+      summary: 'Checked device',
+      url: 'https://github.com.example.org/a',
+    },
+  ],
+  note: 'Review the change',
+};
+it('creates a scoped build only after consent and a meaningful brief', async () => {
+  const { nav, get, root } = await mount();
+  fireEvent.click(nav.getByText('Tasks'));
+  fireEvent.click(get('hq-menu').getByText('Feature builds'));
+  expect(root.dataset.view).toBe('features');
+  const view = within(
+    get('workforce').getByRole('region', { name: 'Feature review centre' }),
+  );
+  fireEvent.click(await view.findByText('New feature'));
+  const form = within(view.getByRole('form', { name: 'New feature' }));
+  const submit = form.getByText('Queue feature') as HTMLButtonElement;
+  fireEvent.click(form.getByRole('checkbox'));
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(form.getByRole('textbox'), {
+    target: { value: feature.brief },
+  });
+  fireEvent.change(form.getByRole('combobox'), { target: { value: 'both' } });
+  expect(submit.disabled).toBe(true);
+  expect(api.featureAction).not.toHaveBeenCalled();
+  fireEvent.click(form.getByRole('checkbox'));
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(api.featureAction).toHaveBeenCalledWith({
+      action: 'create',
+      brief: feature.brief,
+      scope: 'both',
+    }),
+  );
+});
+it('shows evidence for the matching build and separates internal approval from opening drafts', async () => {
+  const { get, client } = await mount([feature]);
+  vi.mocked(api.featureQA).mockResolvedValue({
+    id: feature.id,
+    images: { search: '/9j/' },
+  });
+  fireEvent.click(get('hq-summary').getByText(/Feature builds/));
+  const view = within(
+    get('workforce').getByRole('region', { name: 'Feature review centre' }),
+  );
+  fireEvent.click(await view.findByText(feature.brief));
+  expect(await view.findByAltText('search')).toBeTruthy();
+  expect(view.getAllByText('View on GitHub')).toHaveLength(1);
+  fireEvent.click(view.getByText('Approve internally'));
+  expect(api.featureAction).not.toHaveBeenCalled();
+  expect(view.queryByText('Open draft PRs')).toBeNull();
+  const approved = { ...feature, state: 'approved', version: 3 };
+  vi.mocked(api.features).mockResolvedValue({
+    features: [approved],
+    enabled: true,
+  });
+  fireEvent.click(view.getByText('Confirm · Approve internally'));
+  await waitFor(() =>
+    expect(api.featureAction).toHaveBeenCalledWith({
+      action: 'approve',
+      id: '123',
+      version: 2,
+    }),
+  );
+  fireEvent.click(await view.findByText('Open draft PRs'));
+  expect(api.featureAction).toHaveBeenCalledTimes(1);
+  vi.mocked(api.features).mockResolvedValue({
+    features: [{ ...approved, version: 4 }],
+    enabled: true,
+  });
+  await client.refetchQueries({ queryKey: ['purrse-features'], exact: true });
+  await waitFor(() =>
+    expect(view.queryByText('Confirm · Open draft PRs')).toBeNull(),
+  );
+  fireEvent.click(view.getByText('Open draft PRs'));
+  fireEvent.click(view.getByText('Confirm · Open draft PRs'));
+  await waitFor(() =>
+    expect(api.featureAction).toHaveBeenCalledWith({
+      action: 'release',
+      id: '123',
+      version: 4,
+    }),
+  );
+});
+it('respects attempt limits and locks unknown states and disabled builds', async () => {
+  const { get, client } = await mount([
+    { ...feature, state: 'blocked', attempt: 3 },
+  ]);
+  fireEvent.click(get('hq-summary').getByText(/Feature builds/));
+  const view = within(
+    get('workforce').getByRole('region', { name: 'Feature review centre' }),
+  );
+  fireEvent.click(await view.findByText(feature.brief));
+  await view.findByText(/All three attempts/);
+  expect(view.queryByText('Retry build')).toBeNull();
+  expect(view.queryByText('Request changes')).toBeNull();
+  vi.mocked(api.features).mockResolvedValue({
+    features: [{ ...feature, state: 'unknown' }],
+    enabled: true,
+  });
+  await client.refetchQueries({ queryKey: ['purrse-features'], exact: true });
+  await view.findByText('Check status');
+  expect(view.queryByText('Cancel build')).toBeNull();
+  vi.mocked(api.features).mockResolvedValue({
+    features: [feature],
+    enabled: false,
+  });
+  await client.refetchQueries({ queryKey: ['purrse-features'], exact: true });
+  await view.findByText(/Feature builds are off/);
+  expect(view.queryByText('Approve internally')).toBeNull();
+  expect(view.queryByText('New feature')).toBeNull();
+  expect(api.featureAction).not.toHaveBeenCalled();
+});
+it('replaces the full brief and never shows another build’s screenshots', async () => {
+  const { get } = await mount([{ ...feature, state: 'blocked' }]);
+  vi.mocked(api.featureQA).mockResolvedValue({
+    id: '456',
+    images: { other: '/9j/' },
+  });
+  fireEvent.click(get('hq-summary').getByText(/Feature builds/));
+  const view = within(
+    get('workforce').getByRole('region', { name: 'Feature review centre' }),
+  );
+  fireEvent.click(await view.findByText(feature.brief));
+  await view.findByText(/No test screenshots/);
+  expect(view.queryByAltText('other')).toBeNull();
+  fireEvent.click(view.getByText('Request changes'));
+  const submit = view.getByText(
+    'Confirm · Request changes',
+  ) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  const brief = 'Search by payee and handle empty results';
+  fireEvent.change(view.getByRole('textbox'), { target: { value: brief } });
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(api.featureAction).toHaveBeenCalledWith({
+      action: 'revise',
+      version: feature.version,
+      id: feature.id,
+      brief,
+    }),
+  );
 });

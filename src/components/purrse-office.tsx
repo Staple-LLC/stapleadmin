@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { Page } from './office-dashboard';
+import FeatureCentre, { useFeatures, featureStatus } from './feature-centre';
 import TeamSources from './team-sources';
 import TeamMemory from './team-memory';
 import TeamBoard from './team-board';
@@ -71,6 +72,7 @@ export default function PurrseOffice() {
   // Owner actions stay in React; messages to the animated room are read-only.
   const slot = office?.getElementById('workforce');
   const ready = !!(slot && data?.workforce && !isError);
+  const features = useFeatures(ready, page === 'features');
   const waiting = isError || !data;
   useLayoutEffect(() => {
     const root = office?.getElementById('purrse-studio');
@@ -168,6 +170,7 @@ export default function PurrseOffice() {
                 refresh={refetch}
               />
             )}
+            {page === 'features' && <FeatureCentre feed={features} />}
             <TeamBoard
               workspace={
                 office
@@ -176,6 +179,7 @@ export default function PurrseOffice() {
                       page,
                       go: setPage,
                       now: data.now,
+                      featureStatus: featureStatus(features),
                       testerError: tester.isError,
                       tester: tester.isError ? undefined : tester.data?.tester,
                       activeRun: data.runs.find(

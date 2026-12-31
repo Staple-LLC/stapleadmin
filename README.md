@@ -83,3 +83,9 @@ Run `npm run format:check`, `npm test` and `npm run build` to verify locally. Th
 Deploy the backend through V30 before the dashboard. In **New task**, **Choose team for me** suggests a parallel Engineering review for changes spanning the app and server when the remaining budget supports a first pass. Review the selection before queueing. For code work, resolve questions, choose one file, enter an observable result and a distinct regression test, then confirm the plan. Independent review runs before a test branch can be created. GitHub checks and draft approval remain separate.
 
 **Project memory** shows the handoffs, decisions, milestones and observations available to the team. Turning off learning hides this summary and stops including it in new agent prompts.
+
+### Feature review centre
+
+In Purrse HQ open **Tasks → Feature builds** or the **Feature builds** shortcut under Team status. The owner can submit a 10–500 character brief with a testable result and choose the mobile app, backend, or both. A build can make one small edit in each of up to four supported existing files. Builds require the feature worker and team schedule to be enabled. Test branches, checks and QA can consume GitHub runner minutes, separate from the team's AI allowance. Each feature has up to three attempts including retries and up to $0.30 in AI reservations.
+
+Expand a build to inspect specialist reports, checks, GitHub links and available mobile test screenshots. **Request changes** replaces the entire brief. **Approve internally** accepts a version. **Open draft PRs** requires its own confirmation and hands off to GitHub for manual review, merge and deployment. Cancelling stops future work but does not remove existing test branches or reverse charges.
