@@ -1,0 +1,124 @@
+.brief-strip {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 18px;
+  padding: 17px 22px;
+  background: linear-gradient(110deg, #e4f4eb, #f3faf7);
+  border: 1px solid #c9e5d8;
+  border-radius: 17px;
+  color: #173e35;
+}
+.brief-strip .portrait {
+  width: 48px;
+  height: 48px;
+  background: #fff;
+}
+.brief-strip strong {
+  display: block;
+  font-size: clamp(17px, 2.5vw, 21px);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.brief-strip small {
+  font-size: 12px;
+  color: #39645b;
+  font-weight: 600;
+}
+.brief-strip p {
+  font-size: 13px;
+  color: #3a6057;
+  margin-top: 3px;
+}
+.brief-strip button,
+.control-actions,
+.control-list h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brief-strip button {
+  margin-left: auto;
+  background: #116854;
+  color: white;
+  border-radius: 10px;
+  font-size: 14px;
+  min-height: 42px;
+  padding: 10px 16px;
+}
+#workforce .control-list {
+  padding: 22px;
+  margin: 0 auto 16px;
+  max-width: 900px;
+}
+#workforce .control-list p,
+.trace-line small {
+  display: block;
+  font-size: 14px;
+  color: var(--dim);
+  margin: 5px 0;
+  line-height: 1.5;
+}
+.control-item,
+.trace-line {
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 0;
+  margin-top: 8px;
+}
+.control-item > div:first-child {
+  max-width: 610px;
+}
+.trace-line > span:last-child {
+  text-align: right;
+}
+#workforce .team-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 82px;
+  min-height: 42px;
+  background: #f0f3f5;
+  border-radius: 22px;
+  color: #415161;
+}
+.team-toggle:before {
+  content: '';
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+}
+#workforce .team-toggle[aria-checked='true'] {
+  background: #d9f3e8;
+  color: #075b49;
+}
+@media (max-width: 610px) {
+  .brief-strip {
+    flex-wrap: wrap;
+    padding: 15px;
+    gap: 10px;
+  }
+  .brief-strip .portrait {
+    display: none;
+  }
+  .brief-strip button {
+    margin: 0;
+  }
+  .control-item,
+  .trace-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+  .trace-line > span:last-child {
+    text-align: left;
+  }
+  #workforce .control-list {
+    padding: 14px;
+  }
+}

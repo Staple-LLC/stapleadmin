@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api';
 import { createPortal } from 'react-dom';
 import {
   Activity,
+  BookOpen,
+  Bell,
   ArrowRight,
   CalendarClock,
   ChartColumn,
@@ -26,18 +30,23 @@ import { desks, time } from './team-labels';
 import { codePending } from './team-code';
 
 const pages = [
-  ['overview', 'Overview', LayoutDashboard],
+  ['overview', 'Today', LayoutDashboard],
   ['tasks', 'Tasks', ClipboardList],
-  ['activity', 'Activity', MessagesSquare],
-  ['health', 'App health', Activity],
-  ['results', 'Results', ChartColumn],
+  ['activity', 'Team', MessagesSquare],
+  ['memory', 'Knowledge', BookOpen],
+  ['results', 'Performance', ChartColumn],
   ['settings', 'Settings', Settings2],
 ] as const;
 const taskPages = [
   ['tasks', 'Task board'],
   ['features', 'Feature builds'],
 ] as const;
+const resultsPages = [
+  ['results', 'Weekly review'],
+  ['calls', 'AI call history'],
+] as const;
 const healthPages = [
+  ['activity', 'Conversations'],
   ['health', 'Monitoring'],
   ['qa', 'Mac tester'],
   ['sources', 'Connections'],
@@ -45,13 +54,14 @@ const healthPages = [
 const settingsPages = [
   ['settings', 'Schedule & budget'],
   ['alerts', 'WhatsApp alerts'],
-  ['memory', 'Memory & learning'],
+  ['controls', 'Team controls'],
 ] as const;
 export type Page =
   | (typeof pages)[number][0]
   | (typeof settingsPages)[number][0]
   | (typeof taskPages)[number][0]
   | (typeof healthPages)[number][0]
+  | (typeof resultsPages)[number][0]
   | 'task';
 
 export type Workspace = {
@@ -158,6 +168,26 @@ function testerLabel(tester: unknown, now: number) {
   return 'No report';
 }
 
+// Observe the existing notification panel's poll without issuing a second request.
+function DeliveryStatus({ scheduled }: { scheduled: boolean }) {
+  const { data, isError } = useQuery({
+    queryKey: ['purrse-notifications'],
+    queryFn: ({ signal }) => api.getWhatsAppAlerts(signal),
+    enabled: false,
+    gcTime: 0,
+  });
+  if (isError) return 'Unavailable';
+  if (!data) return 'Checking…';
+  if (!data.enabled) return 'Off';
+  if (!scheduled) return 'Team paused';
+  if (!data.available) return 'Disconnected';
+  if (data.alertsToday >= 6 || data.attemptsToday >= 10) return 'Daily limit';
+  if (!data.windowOpen && !data.templateReady) return 'Message team first';
+  if (data.history[0]?.status === 'failed') return 'Last attempt failed';
+  if (data.history[0]?.status === 'reserved') return 'Pending';
+  return data.history.length ? 'On · See attempts' : 'On · No attempts yet';
+}
+
 function healthLabel(monitor?: OfficeMonitoring) {
   if (!monitor?.available) return 'Unavailable';
   if (!monitor.enabled) return 'Off';
@@ -191,20 +221,24 @@ export default function OfficeDashboard({
 }: Props) {
   const { doc, page, go, activeRun, tester, now } = workspace;
   const section = healthPages.some(([key]) => key === page)
-    ? 'health'
-    : settingsPages.some(([key]) => key === page)
-      ? 'settings'
-      : page === 'task' || page === 'features'
-        ? 'tasks'
-        : page;
+    ? 'activity'
+    : page === 'calls'
+      ? 'results'
+      : settingsPages.some(([key]) => key === page)
+        ? 'settings'
+        : page === 'task' || page === 'features'
+          ? 'tasks'
+          : page;
   const menu =
-    section === 'health'
+    section === 'activity'
       ? healthPages
-      : section === 'settings'
-        ? settingsPages
-        : section === 'tasks'
-          ? taskPages
-          : [];
+      : section === 'results'
+        ? resultsPages
+        : section === 'settings'
+          ? settingsPages
+          : section === 'tasks'
+            ? taskPages
+            : [];
   const activeJob = team.jobs.find((job) => 'job-' + job.id === activeRun);
   const live = Boolean(activeRun);
 
@@ -270,7 +304,7 @@ export default function OfficeDashboard({
             {key === 'activity' && live && (
               <span className="live-dot" aria-label="Active now" />
             )}
-            {key === 'health' && alerts > 0 && (
+            {key === 'activity' && alerts > 0 && (
               <span className="count-alert">{alerts}</span>
             )}
           </button>
@@ -284,13 +318,61 @@ export default function OfficeDashboard({
           </button>
         )),
       )}
+      {page === 'overview' &&
+        slot(
+          'hq-today',
+          <section className="brief-strip" aria-label="Today's priorities">
+            <Portrait desk="chief" />
+            <div>
+              <small>Daily overview · {time.format(now)} MYT</small>
+              <strong>
+                {alerts
+                  ? 'Review service alerts first'
+                  : lists.approval.length
+                    ? 'Your team needs a decision'
+                    : lists.blocked.length
+                      ? 'Some work has stopped'
+                      : live
+                        ? 'Your team is working'
+                        : isOn
+                          ? 'No decisions waiting'
+                          : 'Scheduled work is paused'}
+              </strong>
+              <p>
+                {alerts ? health + ' · ' : ''}
+                {lists.approval.length} awaiting review · {lists.blocked.length}{' '}
+                blocked · {lists.progress.length} in progress
+              </p>
+            </div>
+            {alerts ? (
+              <button onClick={() => go('health')}>
+                Check alerts <ArrowRight aria-hidden size={15} />
+              </button>
+            ) : lists.approval.length || lists.blocked.length ? (
+              <button
+                onClick={() => {
+                  const j = lists.approval[0] ?? lists.blocked[0];
+                  open(taskStage(j), j);
+                }}
+              >
+                {lists.approval.length ? 'Review next' : 'See why'}{' '}
+                <ArrowRight size={15} aria-hidden />
+              </button>
+            ) : (
+              <button onClick={() => go(isOn ? 'activity' : 'settings')}>
+                {isOn ? 'View activity' : 'Check schedule'}{' '}
+                <ArrowRight size={15} aria-hidden />
+              </button>
+            )}
+          </section>,
+        )}
       {slot(
         'hq-inbox',
         <>
           <div className="panel-title">
             <h2>
               <Inbox aria-hidden size={19} />
-              Your inbox
+              Needs your attention
             </h2>
             <button className="jump" onClick={() => open('open')}>
               Open tasks <ArrowRight size={15} aria-hidden />
@@ -397,6 +479,13 @@ export default function OfficeDashboard({
                 <CirclePause />
               )}
               Schedule <b>{state}</b>
+              <ChevronRight />
+            </button>
+            <button className="health-link" onClick={() => go('alerts')}>
+              <Bell /> WhatsApp{' '}
+              <b>
+                <DeliveryStatus scheduled={team.enabled && team.available} />
+              </b>
               <ChevronRight />
             </button>
             <button className="health-link" onClick={() => go('health')}>

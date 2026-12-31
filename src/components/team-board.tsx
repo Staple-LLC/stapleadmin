@@ -654,7 +654,7 @@ export default function TeamBoard({
         {detail ? (
           <div className="row">
             <button className="link" onClick={() => workspace?.go('overview')}>
-              ← Back to overview
+              ← Back to Today
             </button>
             <button className="subtle" onClick={() => workspace?.go('tasks')}>
               Open tasks

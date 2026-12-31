@@ -1,0 +1,143 @@
+.team-scorecard {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.team-scorecard h2 svg,
+.team-scorecard h3 svg {
+  color: var(--mint);
+}
+.team-scorecard .score-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.team-scorecard select {
+  min-height: 42px;
+  max-width: 100%;
+  padding: 7px 12px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+}
+.team-scorecard .score-metrics,
+.team-scorecard .score-secondary,
+.team-scorecard .score-guidance {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.team-scorecard .score-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: #f7f9fb;
+  color: var(--dim);
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.team-scorecard .score-metric b {
+  margin-top: auto;
+  color: var(--cream);
+  font-size: 27px;
+  line-height: 1.2;
+}
+.team-scorecard .score-metric[data-alert='true'] {
+  background: #fff6f0;
+  border-color: #f7d7c6;
+}
+.team-scorecard .score-metric[data-alert='true'] b {
+  color: #a13e26;
+}
+.team-scorecard .score-trend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 0 3px;
+}
+.team-scorecard .score-trend span {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.team-scorecard .score-secondary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.team-scorecard .score-secondary > div {
+  font-size: 13px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.team-scorecard .score-secondary b {
+  margin-inline-start: 7px;
+}
+.team-scorecard .score-details {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.team-scorecard .score-details summary {
+  color: var(--mint);
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 9px;
+}
+.team-scorecard .score-details p + p {
+  margin-top: 6px;
+}
+.team-scorecard .score-guidance {
+  gap: 24px;
+  margin: 16px 0 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.team-scorecard .score-guidance h3 {
+  font-size: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 5px;
+}
+.team-scorecard .score-guidance svg {
+  flex-shrink: 0;
+}
+.team-scorecard .score-guidance li,
+.team-scorecard .score-empty {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.team-scorecard .score-guidance small {
+  margin-inline-start: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.team-scorecard .score-guidance li p {
+  margin-top: 4px;
+}
+@container (max-width:720px) {
+  .team-scorecard .score-metrics,
+  .team-scorecard .score-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team-scorecard .score-guidance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-scorecard .score-metric {
+    padding: 10px;
+  }
+}
+@container (max-width:380px) {
+  .team-scorecard .score-heading select {
+    width: 100%;
+  }
+  .team-scorecard .score-secondary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

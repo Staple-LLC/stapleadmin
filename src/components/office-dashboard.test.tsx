@@ -157,7 +157,7 @@ it('opens only the requested report and never submits an owner decision while na
     'Launch in phases.',
   );
   fireEvent.click(
-    get('workforce').getByRole('button', { name: /Back to overview/ }),
+    get('workforce').getByRole('button', { name: /Back to Today/ }),
   );
   expect(root.dataset.view).toBe('overview');
   fireEvent.click(inbox.getByRole('button', { name: /In progress 1/ }));
@@ -177,7 +177,7 @@ it('keeps unsent task text through switches, shows QA flags and never opts into 
   fireEvent.click(nav.getByText('Settings'));
   fireEvent.click(get('hq-menu').getByText('WhatsApp alerts'));
   expect(root.dataset.view).toBe('alerts');
-  fireEvent.click(nav.getByText('Overview'));
+  fireEvent.click(nav.getByText('Today'));
   fireEvent.click(
     get('hq-summary').getByRole('button', { name: /Passed · 1 to inspect/ }),
   );
@@ -196,7 +196,7 @@ it('switches from desks to activity, resets replay on return and clears private 
   doc.addEventListener('office-follow', follow);
   fireEvent(doc, new Event('office-activity'));
   expect(root.dataset.view).toBe('activity');
-  fireEvent.click(nav.getByText('Overview'));
+  fireEvent.click(nav.getByText('Today'));
   expect(follow).toHaveBeenCalledOnce();
   vi.mocked(api.office).mockRejectedValue(new Error('unavailable'));
   await client.refetchQueries({ queryKey: ['purrse-office'] });
@@ -365,4 +365,16 @@ it('replaces the full brief and never shows another build’s screenshots', asyn
       brief,
     }),
   );
+});
+
+it('shows the live delivery setting and a direct review action without spending or sending', async () => {
+  const { get, root } = await mount();
+  const panel = get('hq-summary');
+  fireEvent.click(await panel.findByRole('button', { name: /WhatsApp Off/ }));
+  expect(root.dataset.view).toBe('alerts');
+  fireEvent.click(get('hq-nav').getByText('Today'));
+  fireEvent.click(get('hq-today').getByText('Review next'));
+  expect(root.dataset.view).toBe('task');
+  expect(api.workforce).not.toHaveBeenCalled();
+  expect(api.updateWhatsAppAlerts).not.toHaveBeenCalled();
 });

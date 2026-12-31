@@ -14,7 +14,7 @@ const topics = [
   [
     'urgent',
     'Urgent alerts',
-    'Repeated service check failures or fatal app errors detected by monitoring',
+    'Repeated service check failures or fatal app errors detected by monitoring. Blocked task alerts also require Team controls opt-in.',
   ],
   ['approvals', 'Review requests', 'New reports that need your approval'],
   ['evening', 'Evening recap', 'Today’s progress at 18:00 daily'],
@@ -270,7 +270,10 @@ export default function TeamNotifications({
                 {data.history.map(({ kind, status, at }, index) => (
                   <li key={at + '-' + index} className="actions">
                     <strong>
-                      {topics.find(([key]) => kind === key)?.[1] ?? 'Alert'}
+                      {kind === 'blocked'
+                        ? 'Blocked task'
+                        : (topics.find(([key]) => kind === key)?.[1] ??
+                          'Alert')}
                     </strong>
                     <time dateTime={new Date(at).toISOString()}>
                       {time.format(at)} MYT

@@ -415,7 +415,7 @@ export interface WhatsAppAlerts extends WhatsAppAlertSettings {
   attemptsToday: number;
   alertsToday: number;
   history: {
-    kind: Exclude<keyof WhatsAppAlertSettings, 'enabled'>;
+    kind: Exclude<keyof WhatsAppAlertSettings, 'enabled'> | 'blocked';
     status: 'reserved' | 'sent' | 'failed';
     at: number;
   }[];
@@ -584,7 +584,95 @@ export type WorkAction =
   | ({ action: 'create-team'; desk: 'engineering' } & WorkRequest)
   | { action: 'queue' | 'complete' | 'forget-lesson'; id: string };
 
+export type TeamSwitch =
+  | 'conversation'
+  | 'investigations'
+  | 'knowledge'
+  | 'evaluation'
+  | 'tracing'
+  | 'escalation';
+export interface TeamControls {
+  switches: Record<TeamSwitch, boolean>;
+  calls: {
+    at: number;
+    desk: string;
+    purpose: string;
+    model: string;
+    ms: number;
+    success: boolean;
+    input: number | null;
+    output: number | null;
+    task: string | null;
+  }[];
+}
+export interface Handoff {
+  topic: string;
+  summary: string;
+  stage: 'local' | 'tested' | 'merged' | 'testflight' | 'released';
+  reference: string;
+}
+export interface KnowledgeView {
+  enabled: boolean;
+  entries: (Omit<Handoff, 'stage'> & {
+    id: string;
+    source: 'owner' | 'development' | 'github';
+    stage: Handoff['stage'] | 'reported';
+    updatedAt: number;
+    conflict: boolean;
+  })[];
+}
+export interface DeskScore {
+  desk: Desk;
+  reports: number;
+  reviewed: number;
+  blocked: number;
+  approved: number;
+  rejected: number;
+  revised: number;
+  improved: number;
+  worsened: number;
+  withheld: number;
+  needsNextStep: number;
+}
+export interface TeamEvaluations {
+  enabled: boolean;
+  weekStart: string;
+  desks: DeskScore[];
+  previousDesks: DeskScore[];
+  lessons: { desk: Desk; kind: string; count: number; lesson: string }[];
+  proposals: { desk: Desk; kind: string; count: number; proposal: string }[];
+}
+
 export const api = {
+  controls: (signal: AbortSignal) =>
+    request<TeamControls>('/purrse/controls', { signal, cache: 'no-store' }),
+  changeSwitch: ({
+    feature,
+    enabled,
+  }: {
+    feature: TeamSwitch;
+    enabled: boolean;
+  }) =>
+    request<TeamControls>('/purrse/controls/' + encodeURIComponent(feature), {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
+  evaluations: (signal: AbortSignal) =>
+    request<TeamEvaluations>('/purrse/evaluations', {
+      signal,
+      cache: 'no-store',
+    }),
+  knowledge: (signal: AbortSignal) =>
+    request<KnowledgeView>('/purrse/knowledge', { signal, cache: 'no-store' }),
+  forgetKnowledge: (id: string) =>
+    request<KnowledgeView>('/purrse/knowledge/' + encodeURIComponent(id), {
+      method: 'DELETE',
+    }),
+  addHandoff: (h: Handoff) =>
+    request<KnowledgeView>('/purrse/knowledge/handoffs', {
+      method: 'POST',
+      body: JSON.stringify(h),
+    }),
   getWhatsAppAlerts: (signal: AbortSignal) =>
     request<WhatsAppAlerts>('/purrse/whatsapp/alerts', {
       signal,

@@ -5,6 +5,9 @@ import { api } from '../lib/api';
 import type { Page } from './office-dashboard';
 import FeatureCentre, { useFeatures, featureStatus } from './feature-centre';
 import TeamSources from './team-sources';
+import TeamControls from './team-controls';
+import TeamKnowledge from './team-knowledge';
+import TeamScorecard from './team-scorecard';
 import TeamMemory from './team-memory';
 import TeamBoard from './team-board';
 import TeamNotifications from './team-notifications';
@@ -170,6 +173,12 @@ export default function PurrseOffice() {
                 refresh={refetch}
               />
             )}
+            {page === 'controls' && <TeamControls />}
+            {page === 'calls' && <TeamControls history />}
+            {page === 'memory' && (
+              <TeamKnowledge key={String(data.workforce.learning)} />
+            )}
+            {page === 'results' && <TeamScorecard />}
             {page === 'features' && <FeatureCentre feed={features} />}
             <TeamBoard
               workspace={
