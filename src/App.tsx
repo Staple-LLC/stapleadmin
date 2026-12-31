@@ -23,6 +23,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Cat,
+  ChartColumn,
   LayoutDashboard,
   Users,
   TrendingUp,
@@ -71,6 +72,7 @@ import {
   DialogDescription,
 } from './components/ui/dialog';
 const routeModules = {
+  'ai-usage': () => import('./components/ai-usage'),
   'purrse-office': () => import('./components/purrse-office'),
   'financial-records': () => import('./components/financial-workbook'),
   dashboard: () => import('./components/financial-dashboard'),
@@ -78,6 +80,7 @@ const routeModules = {
   projects: () => import('./components/projects'),
   domains: () => import('./components/billing-domains'),
 };
+const AiUsage = lazy(routeModules['ai-usage']);
 const PurrseOffice = lazy(routeModules['purrse-office']);
 const FinancialWorkbookPage = lazy(routeModules['financial-records']);
 const FinancialDashboard = lazy(routeModules.dashboard);
@@ -100,6 +103,7 @@ function preloadRoute(id: string) {
 type Section = 'customers' | 'leads' | 'websites' | 'invoices' | 'expenses';
 const access: Record<string, Role[]> = {
   'purrse-office': ['OWNER'],
+  'ai-usage': ['OWNER'],
   dashboard: ['OWNER', 'FINANCE'],
   documents: ['OWNER', 'FINANCE'],
   'financial-records': ['OWNER', 'FINANCE'],
@@ -418,6 +422,7 @@ function Shell() {
   }, []);
   const links = [
     { id: 'purrse-office', label: 'Purrse HQ', icon: Cat },
+    { id: 'ai-usage', label: 'AI Usage & Costs', icon: ChartColumn },
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     {
       id: 'financial-records',
@@ -514,6 +519,16 @@ function Shell() {
         </header>
         <Routes>
           <Route path="/" element={<Navigate to={home} replace />} />
+          <Route
+            path="/ai-usage"
+            element={
+              <Guard feature="ai-usage">
+                <Suspense fallback={<p role="status">Loading usage…</p>}>
+                  <AiUsage />
+                </Suspense>
+              </Guard>
+            }
+          />
           <Route
             path="/purrse-office"
             element={

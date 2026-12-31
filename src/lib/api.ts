@@ -614,6 +614,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(selection),
     }),
+  aiUsage: (signal: AbortSignal) =>
+    request<UsageReport>('/purrse/ai-usage', { signal }),
+  changeAiBudget: (change: { cents: number; version: number }) =>
+    request<void>('/purrse/ai-usage', {
+      method: 'PUT',
+      body: JSON.stringify(change),
+    }),
   features: (signal: AbortSignal) =>
     request<{ enabled: boolean; features: TeamFeature[] }>('/purrse/features', {
       signal,
@@ -825,4 +832,27 @@ export const api = {
   websites: resource<Website, WebsiteInput>('websites'),
   expenses: resource<Expense, ExpenseInput>('expenses'),
   invoices: resource<Invoice, InvoiceInput>('invoices'),
+};
+
+export type UsageDay = {
+  day: string;
+  spent: number;
+  held: number;
+  inputs: number;
+  cached: number;
+  outputs: number;
+  attempts: number;
+  accepted: number;
+  rejected: number;
+  scans: number;
+  assisted: number;
+};
+export type UsageReport = {
+  today: string;
+  budgetCents: number;
+  ceilingCents: number;
+  version: number;
+  configured: boolean;
+  model: string;
+  days: UsageDay[];
 };
