@@ -373,3 +373,100 @@ it('shows the Mac tester independently and drops stale typing', () => {
   send(null);
   expect(document.querySelectorAll('#qa-gallery img')).toHaveLength(0);
 });
+
+it('distinguishes a sample, replay and filtered history from the live office', () => {
+  vi.useFakeTimers();
+  loadOffice();
+  const open = vi.fn();
+  document.addEventListener('office-activity', open);
+  const when = Date.parse('2026-12-31T16:13:09Z');
+  const run = {
+    id: 'job-33',
+    start: when,
+    status: 'done',
+    outcome: 'completed',
+    events: [
+      { ...event(1, 4, 0, 'assign', 'Check the login screen'), at: when },
+      { ...event(2, 0, 4, 'report', 'Ready for review'), at: when + 6000 },
+    ],
+  };
+  update({ now: when + 6000, runs: [run] });
+  expect(content('.activity-mode')).toBe('Latest');
+  expect(content('#now')).toBe('00:13:15 MYT');
+  expect(content('#log article time')).toBe('1 Jan · 00:13:15 MYT');
+  expect(content('#log article .event-action')).toBe('Report to HQ');
+  expect(content('#runs')).toContain('Task #33');
+  button('.seat[aria-label^="Engineering"]').click();
+  expect(content('#scope')).toBe('Engineering');
+  expect(open).toHaveBeenCalledTimes(1);
+  const select = document.querySelector<HTMLSelectElement>('#runs')!;
+  select.value = run.id;
+  select.dispatchEvent(new Event('change'));
+  expect(content('.activity-mode')).toBe('History');
+  button('#replay').click();
+  expect(content('.activity-mode')).toBe('Replay');
+  expect(content('#log article .event-action')).toBe('Assigned by HQ');
+  document.dispatchEvent(new CustomEvent('office-follow'));
+  expect(content('.activity-mode')).toBe('Latest');
+  expect(content('#scope')).toBe('Team activity');
+  expect(select.value).toBe('');
+  button('#demo').click();
+  expect(content('.activity-mode')).toBe('Sample');
+  expect(open).toHaveBeenCalledTimes(3);
+  document.dispatchEvent(new CustomEvent('office-follow'));
+  expect(content('#log')).toContain('Ready for review');
+  update({
+    now: when + 6000,
+    runs: [{ ...run, status: 'active', events: run.events.slice(0, 1) }],
+  });
+  expect(content('.activity-mode')).toBe('Live');
+  expect(content('#log')).not.toContain('Ready for review');
+  update(null);
+  expect(button('.activity-mode').hidden).toBe(true);
+});
+
+it('can filter the current conversation without the canvas and expand multi-line notes', () => {
+  loadOffice();
+  const detail = 'Line one\nLine two\nLine three\nLine four';
+  team([...assigned, event(6, 6, 0, 'report', detail)]);
+  button('.history-seat[aria-label^="Engineering"]').click();
+  expect(content('#scope')).toBe('Engineering');
+  expect(button('.more').getAttribute('aria-expanded')).toBe('false');
+  button('.more').click();
+  team([
+    ...assigned,
+    event(6, 6, 0, 'report', detail),
+    event(7, 7, 0, 'report', 'Other details'),
+  ]);
+  expect(button('.more').getAttribute('aria-expanded')).toBe('true');
+  expect(content('#log')).toContain(detail);
+  button('#clear').click();
+  expect(content('#scope')).toBe('Team activity');
+});
+
+it('opens the latest relevant conversation for an idle desk from overview', () => {
+  loadOffice();
+  update({
+    now: at,
+    runs: [
+      {
+        id: 'job-02',
+        status: 'done',
+        start: at,
+        events: [event(2, 4, 0, 'assign', 'Development task')],
+      },
+      {
+        id: 'job-01',
+        status: 'done',
+        start: at,
+        events: [event(1, 4, 1, 'assign', 'Launch ideas')],
+      },
+    ],
+  });
+  button('.seat[aria-label^="Marketing"]').click();
+  expect(content('.activity-mode')).toBe('History');
+  expect(content('#log')).toContain('Launch ideas');
+  document.dispatchEvent(new CustomEvent('office-follow'));
+  expect(content('#log')).toContain('Development task');
+  expect(content('.activity-mode')).toBe('Latest');
+});

@@ -1,0 +1,137 @@
+/* Keep the task, its status and its next action together on every screen. */
+#workforce .queue ul.jobs {
+  display: block;
+  margin: 16px 0 0;
+}
+#workforce .jobs > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 18px 0;
+  scroll-margin-top: 18px;
+}
+#workforce .jobs > li:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.jobs li > :is(.task-heading, p, .code-run, .task-report[open]) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+#workforce .jobs .task-heading strong {
+  display: flex;
+  align-items: center;
+  color: var(--cream);
+  font-size: 13px;
+}
+#workforce .jobs .task-heading strong::before {
+  background: var(--team);
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+}
+.jobs .task-heading strong span {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.jobs .task-heading h3 {
+  margin: 5px 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+#workforce .jobs .job-meta {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#workforce .jobs [data-stage] {
+  font-size: 12px;
+  font-weight: 650;
+  color: #125b4e;
+  background: #e0f6eb;
+}
+#workforce .jobs [data-stage='approval'] {
+  color: #774311;
+  background: #fff1cd;
+}
+#workforce .jobs [data-stage='blocked'] {
+  color: #902e25;
+  background: #ffebe4;
+}
+#workforce .jobs :is([data-stage='backlog'], [data-stage='completed']) {
+  background: #edf0f4;
+  color: #475569;
+}
+#workforce .jobs :is([data-stage='queued'], [data-stage='review']) {
+  background: #e9f1fd;
+  color: #285193;
+}
+#workforce .jobs li > :is(.actions, .task-report, .reason, .code-run) {
+  margin: 0;
+}
+#workforce .jobs li > .actions {
+  flex: 1 1 auto;
+  gap: 8px 16px;
+}
+.jobs li > .actions:empty {
+  display: none;
+}
+#workforce .jobs .task-close {
+  background: transparent;
+  color: var(--dim);
+  margin-left: auto;
+  padding-inline: 0;
+  font-weight: 500;
+}
+#workforce .jobs .task-close:enabled:hover {
+  text-decoration: underline;
+}
+#workforce .jobs details {
+  max-width: 100%;
+}
+#workforce .jobs .task-report > summary {
+  width: fit-content;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  color: var(--mint);
+  border-radius: 9px;
+  font-weight: 650;
+}
+#workforce .jobs .task-report[data-review='true'] > summary {
+  color: white;
+  background: #166655;
+  border-color: #166655;
+}
+#workforce .jobs .task-report > summary:hover {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 2px #14655317;
+}
+#workforce .jobs .task-report > p:first-of-type {
+  color: var(--cream);
+  line-height: 1.65;
+  max-width: 80ch;
+  margin-block: 14px;
+}
+#workforce .queue .task-help {
+  margin-top: 12px;
+}
+#workforce .queue .task-help summary {
+  font-size: 13px;
+}
+@media (max-width: 540px) {
+  #workforce .jobs .task-report > summary {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+  #workforce .jobs .task-close {
+    margin-left: 0;
+  }
+}

@@ -161,7 +161,7 @@ export default function TeamNotifications({
   const paused = data && delivery(data, scheduled);
 
   return (
-    <section className="learning" aria-label="WhatsApp alerts">
+    <section className="learning notifications" aria-label="WhatsApp alerts">
       <div className="row shift-head">
         <h2>
           <Bell size={20} aria-hidden />

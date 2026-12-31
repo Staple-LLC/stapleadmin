@@ -80,15 +80,27 @@ let runs = [],
 const runSelect = $('#runs'),
   log = $('#log'),
   demo = $('#demo'),
-  play = $('#replay');
-const stamp = (ms) =>
-  new Date(ms).toLocaleTimeString('en-GB', { hour12: false });
-const runDate = (ms) =>
-  new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
-  ' · ' +
-  stamp(ms);
+  play = $('#replay'),
+  modeTag = node('span', '', 'activity-mode'),
+  activityTitle = $('#scope');
+activityTitle.after(modeTag);
+log.setAttribute('tabindex', '0');
+const timeZone = 'Asia/Kuala_Lumpur';
+const activityDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone,
+  day: 'numeric',
+  month: 'short',
+});
+const activityTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const stamp = (ms) => activityTime.format(ms) + ' MYT';
+const runDate = (ms) => activityDate.format(ms) + ' · ' + stamp(ms);
 const labelsByKind = {
-  request: 'Team run started',
+  request: 'Request',
   start: 'Started work',
   assign: 'Assignment received',
   update: 'Progress update',
@@ -97,7 +109,7 @@ const labelsByKind = {
   tool: 'Tool activity',
   message: 'Message received',
   finish: 'Finished work',
-  stopped: 'Step interrupted',
+  stopped: 'Step stopped',
   report: 'Report received',
   brief: 'Reply prepared',
 };
@@ -109,9 +121,21 @@ const statusText = {
   quiet: 'No recent update',
   stopped: 'Stopped',
 };
+function roomVisible() {
+  return (
+    !root.dataset.view || ['overview', 'activity'].includes(root.dataset.view)
+  );
+}
+document.addEventListener('office-visibility', () => {
+  if (roomVisible()) paint();
+  else if (replay) {
+    cancelReplay();
+    render();
+  }
+});
 function tick(now) {
   raf = 0;
-  if (document.hidden || reduced.matches) return;
+  if (document.hidden || reduced.matches || !roomVisible()) return;
   if (
     now - last >=
     (moving || flights.length || states.includes('active') ? 37 : 110)
@@ -121,6 +145,7 @@ function tick(now) {
   raf = requestAnimationFrame(tick);
 }
 function paint() {
+  if (!roomVisible()) return;
   if (reduced.matches) flights = [];
   draw(performance.now());
   if (!raf && !reduced.matches && !document.hidden)
@@ -133,6 +158,10 @@ function avatar(id) {
   av.setAttribute('aria-hidden', 'true');
   studio.avatar(id, av.getContext('2d'));
   return av;
+}
+window.officeAvatar = avatar;
+function openActivity() {
+  document.dispatchEvent(new CustomEvent('office-activity'));
 }
 function filterBy(id) {
   inspecting = inspecting === id ? -1 : id;
@@ -151,18 +180,29 @@ roles.forEach((r, j) => {
     const label = node('span', '', 'place');
     label.append(document.createElement('b'), r.name);
     el.append(label);
-    el.addEventListener('click', () => filterBy(j));
+    el.addEventListener('click', () => {
+      // From the overview, an idle desk may have spoken in a different conversation.
+      if (!replay && !selected && inspecting !== j) {
+        const recent = runs.find((run) =>
+          run.events.some((e) => e.src === j || e.dst === j),
+        );
+        if (recent && recent.id !== current?.id) {
+          runSelect.value = recent.id;
+          runSelect.onchange();
+        }
+      }
+      filterBy(j);
+      openActivity();
+    });
     scene.appendChild(el);
     controls[j] = el;
   }
-  if (j >= 4) {
-    const f = node('button', r.name, 'history-seat');
-    f.type = 'button';
-    f.style.setProperty('--team', r.paint);
-    f.onclick = () => filterBy(j);
-    $('#filters').append(f);
-    filters[j] = f;
-  }
+  const f = node('button', r.name, 'history-seat');
+  f.type = 'button';
+  f.style.setProperty('--team', r.paint);
+  f.onclick = () => filterBy(j);
+  $('#filters').append(f);
+  filters[j] = f;
 });
 function node(tag, text, cls) {
   const el = document.createElement(tag);
@@ -175,16 +215,30 @@ function row(e) {
     block = document.createElement('div');
   el.dataset.id = e.id;
   const head = node('div', '', 'row');
+  el.dataset.kind = e.kind;
   const role = e.kind === 'assign' ? e.dst : e.src;
-  el.style.setProperty('--name', roles[role].paint);
-  const route =
-    roles[e.src].name + (e.dst === null ? '' : ' → ' + roles[e.dst].name);
-  head.append(node('strong', route), node('time', stamp(e.at)));
-  block.append(head, node('p', labelsByKind[e.kind]));
+  const when = node('time', runDate(e.at));
+  when.dateTime = new Date(e.at).toISOString();
+  head.append(node('strong', roles[role].name), when);
+  const recipient = e.dst !== null && e.dst !== e.src && roles[e.dst].name;
+  const actions = {
+    request: 'Request for ',
+    assign: 'Assigned by ',
+    report: 'Report to ',
+    message: 'Message to ',
+    update: 'Update for ',
+    brief: 'Reply prepared for ',
+  };
+  const action =
+    recipient && actions[e.kind]
+      ? actions[e.kind] + (e.kind === 'assign' ? roles[e.src].name : recipient)
+      : (labelsByKind[e.kind] || 'Activity') +
+        (recipient ? ' · ' + recipient : '');
+  block.append(head, node('p', action, 'event-action'));
   if (e.text) {
     const note = node('p', e.text, 'note');
     block.append(note);
-    if (e.text.length > 75) {
+    if (e.text.length > 100 || e.text.split('\n').length > 3) {
       const more = node('button', 'Read more', 'more');
       more.type = 'button';
       more.setAttribute('aria-expanded', 'false');
@@ -214,8 +268,8 @@ function showLog(events) {
             ? 'Open Staple OS for cloud conversations.'
             : 'Waiting for the office to reconnect.'
           : inspecting >= 0
-            ? 'No activity here in this run.'
-            : 'No saved team runs yet. Start a Purrse team briefing to watch it here.';
+            ? 'No messages for this agent in this conversation.'
+            : 'No activity yet. Ask for a daily briefing on WhatsApp or preview the team.';
     if (log.textContent !== empty)
       log.replaceChildren(node('p', empty, 'intro'));
     return;
@@ -267,7 +321,7 @@ function render() {
 
   filters.forEach((el, i) => {
     el.hidden = !events.some((e) => e.src === i || e.dst === i);
-    if (inspecting === i && el.hidden) inspecting = -1;
+    if (inspecting === i && el.hidden && isGuest(i)) inspecting = -1;
     el.dataset.work = states[i];
     el.setAttribute('aria-pressed', String(i === inspecting));
     el.setAttribute(
@@ -310,7 +364,7 @@ function render() {
           ? 'Awaiting review'
           : 'No recent update',
     stopped: r?.outcome === 'blocked' ? 'Task blocked' : 'Run interrupted',
-    done: selected ? 'Completed run' : 'Team idle',
+    done: selected ? 'Past activity' : 'Team idle',
     replay: sample
       ? 'Sample · ' + (active ? working : 'Team review')
       : 'Replay · ' + replay?.n + ' of ' + r?.events.length,
@@ -373,8 +427,9 @@ function render() {
         ? 'Some steps interrupted · '
         : 'No reports · '
       : '';
-    if (outcome)
-      $('#info').textContent = runDate(r.start) + ' · ' + summary + outcome;
+    if (outcome && mode !== 'active')
+      $('#info').textContent =
+        summary + outcome + ' · ' + runDate(events.at(-1)?.at ?? r.start);
   }
   if (sample) $('#info').textContent = 'Local preview · No AI calls';
   runSelect.disabled = !!sample;
@@ -392,18 +447,34 @@ function render() {
   $('#progress').hidden = !replay;
   if (replay)
     $('#progress div').style.width = (100 * replay.n) / r.events.length + '%';
-  $('#scope').textContent =
-    inspecting < 0
-      ? sample
-        ? 'Sample conversation'
-        : 'Conversation history'
-      : roles[inspecting].name;
+  const historyMode = sample
+    ? 'Sample'
+    : replay
+      ? 'Replay'
+      : mode === 'active'
+        ? 'Live'
+        : selected
+          ? 'History'
+          : r
+            ? 'Latest'
+            : '';
+  activityTitle.textContent =
+    inspecting < 0 ? 'Team activity' : roles[inspecting].name;
+  modeTag.textContent = historyMode;
+  modeTag.dataset.mode = historyMode;
+  modeTag.hidden = !historyMode;
   $('#clear').hidden = inspecting < 0;
   $('#hint').textContent =
     partial && !sample
       ? 'Some session records are unavailable.'
       : inspecting < 0
-        ? 'Select a desk to see its messages.'
+        ? sample
+          ? 'Example only. No tasks are sent to your team.'
+          : replay
+            ? 'Playing a recorded conversation. End replay to return.'
+            : selected
+              ? 'Choose “Follow latest” to return to the newest activity.'
+              : 'Newest first · Select an agent to filter messages.'
         : roles[inspecting].seat
           ? (isGuest(inspecting) ? 'Temporary · ' : '') +
             statusText[states[inspecting]] +
@@ -511,8 +582,14 @@ function startPlayback(sample) {
   replay = { n: 0, sample };
   advance();
 }
-play.onclick = () => startPlayback(null);
-demo.onclick = () => startPlayback(example());
+play.onclick = () => {
+  startPlayback(null);
+  openActivity();
+};
+demo.onclick = () => {
+  startPlayback(example());
+  openActivity();
+};
 $('#clear').onclick = () => filterBy(-1);
 // The first event of a long-running task can age out of the 30-day window.
 function pickerKey(list) {
@@ -555,15 +632,21 @@ function sync(data) {
   }
   if (!runs.some((r) => r.id === selected)) selected = '';
   if (old !== pickerKey(runs)) {
-    const options = [new Option('Follow latest', '')];
+    const latest = runs.find((r) => r.status === 'active') || runs[0];
+    const follow = new Option('Follow latest', '');
+    const options = [follow];
     for (const r of runs) {
       const question = r.events[0]?.text || 'Team run';
       const title = question.slice(0, 38) + (question.length > 38 ? '…' : '');
+      const topic =
+        (String(r.id).startsWith('job-')
+          ? 'Task #' + r.id.slice(4) + ' · '
+          : '') + title;
+      if (r === latest) follow.text = 'Follow latest · ' + topic;
       options.push(
         new Option(
           (r.status === 'active' ? 'Live · ' : '') +
-            (String(r.id).startsWith('job-') ? 'Task · ' : '') +
-            title +
+            topic +
             ' · ' +
             runDate(r.start),
           r.id,
@@ -617,6 +700,11 @@ runSelect.onchange = () => {
   cancelReplay();
   choose(true);
 };
+document.addEventListener('office-follow', () => {
+  if (!selected && !replay && inspecting < 0) return;
+  runSelect.value = '';
+  runSelect.onchange();
+});
 
 window.addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.source !== parent) return;
@@ -706,7 +794,19 @@ function showTester(t) {
         : t.state === 'failed'
           ? 'Failed during ' + t.phase
           : t.phase;
-    if ($('#qa-phase').textContent !== text) $('#qa-phase').textContent = text;
+    const count = t?.review?.match(
+      /^Automated visual checks · ([1-9]\d*) review signals?\b/,
+    )?.[1];
+    const phase =
+      count && t.state === 'passed'
+        ? text +
+          ' · ' +
+          count +
+          (count === '1' ? ' visual check needs' : ' visual checks need') +
+          ' review'
+        : text;
+    if ($('#qa-phase').textContent !== phase)
+      $('#qa-phase').textContent = phase;
     studio.tester(
       qaCtx,
       reduced.matches ? 0 : performance.now() / 1000,
@@ -714,9 +814,7 @@ function showTester(t) {
     );
     if (!active) clearInterval(heartbeat);
   }
-  $('#qa-time').textContent = t
-    ? t.profile + ' · ' + new Date(t.updated).toLocaleString()
-    : '';
+  $('#qa-time').textContent = t ? t.profile + ' · ' + runDate(t.updated) : '';
   if (t?.state === 'running')
     heartbeat = setInterval(tick, reduced.matches ? 5000 : 120);
   tick();

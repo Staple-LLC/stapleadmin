@@ -1,6 +1,11 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useState, useRef, useLayoutEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CodeProgress, CodeRequest, codePending } from './team-code';
+import OfficeDashboard, {
+  type Workspace,
+  taskStage,
+  awaitingOwner,
+} from './office-dashboard';
+import { CodeProgress, CodeRequest } from './team-code';
 import {
   BookOpen,
   CalendarClock,
@@ -29,6 +34,7 @@ const dollars = (cents: number) => '$' + (cents / 100).toFixed(2);
 type Props = {
   team: Workforce;
   children?: ReactNode;
+  workspace?: Workspace;
   monitoring?: OfficeMonitoring;
   runs: { id: string }[];
   refresh: () => Promise<unknown>;
@@ -408,6 +414,7 @@ const emptyTask: TaskDraft = {
 };
 
 export default function TeamBoard({
+  workspace,
   children,
   team,
   monitoring,
@@ -417,6 +424,10 @@ export default function TeamBoard({
 }: Props) {
   const { enabled, available, budget, jobs, schedule } = team;
   const [desk, setDesk] = useState('');
+  const [selectedId, setSelectedId] = useState<string>();
+  const detail = workspace?.page === 'task' ? selectedId : undefined;
+  const reportRef = useRef<HTMLDetailsElement>(null);
+  const queueRef = useRef<HTMLElement>(null);
   const [stage, setStage] = useState('open');
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const canAddTeam =
@@ -467,16 +478,21 @@ export default function TeamBoard({
     isSuccess && <p role="status">{success[variables.action]}</p>
   );
   const runIds = new Set(runs.map((run) => run.id));
-  const taskStage = (job: TeamJob) =>
-    codePending(job.code) ? 'code' : job.state;
-  const visible = jobs.filter(
-    (job) =>
-      (!desk || job.desk === desk) &&
-      (stage === 'open' ? job.state !== 'completed' : taskStage(job) === stage),
-  );
-  const needsReview = jobs.filter(
-    (job) => job.source === 'owner' && taskStage(job) === 'approval',
-  ).length;
+  const visible = detail
+    ? jobs.filter((job) => job.id === detail)
+    : jobs.filter(
+        (job) =>
+          (!desk || job.desk === desk) &&
+          (stage === 'open'
+            ? job.state !== 'completed'
+            : taskStage(job) === stage),
+      );
+  useLayoutEffect(() => {
+    if (!detail) return;
+    if (reportRef.current) reportRef.current.open = true;
+    queueRef.current?.focus({ preventScroll: true });
+  }, [detail]);
+  const needsReview = jobs.filter(awaitingOwner).length;
   const exhausted =
     budget.used >= budget.limit ||
     budget.automatedUsed >= budget.automatedLimit ||
@@ -490,6 +506,30 @@ export default function TeamBoard({
         : 'Enabled';
   return (
     <>
+      {workspace && (
+        <OfficeDashboard
+          workspace={workspace}
+          team={team}
+          monitoring={monitoring}
+          state={state}
+          busy={busy}
+          drafting={!!draft}
+          open={(filter, job) => {
+            setStage(job ? 'open' : filter);
+            setSelectedId(job?.id);
+            setDesk('');
+            workspace.go(job ? 'task' : 'tasks');
+          }}
+          start={() => {
+            setDraft(draft ?? emptyTask);
+            workspace.go('tasks');
+            const doc = workspace.doc;
+            doc.defaultView?.requestAnimationFrame(() =>
+              doc.querySelector<HTMLInputElement>('.queue form input')?.focus(),
+            );
+          }}
+        />
+      )}
       {monitoring && (
         <TeamMonitoring
           key={String(monitoring.enabled)}
@@ -592,6 +632,8 @@ export default function TeamBoard({
             </details>
           </div>
         </div>
+        {(variables?.action === 'pause' || variables?.action === 'resume') &&
+          notice}
       </section>
       {children}
       {typeof team.learning === 'boolean' && (
@@ -603,222 +645,250 @@ export default function TeamBoard({
           notice={learningChange && notice}
         />
       )}
-      <section className="queue" aria-label="Task board">
-        <div className="row shift-head">
-          <h2>Task board</h2>
-          <button
-            type="button"
-            disabled={busy}
-            className="accent"
-            aria-expanded={!!draft}
-            onClick={() => setDraft(draft ? null : emptyTask)}
-          >
-            {draft ? (
-              <>
-                <X size={15} aria-hidden />
-                Cancel
-              </>
-            ) : (
-              <>
-                <Plus size={15} aria-hidden />
-                New task
-              </>
-            )}
-          </button>
-        </div>
-        <p className="explain">
-          WhatsApp <code>reports</code> to find recent work. For task #123, try{' '}
-          <code>queue 123</code> or <code>result 123</code>. Completed reports
-          stay here for 30 days.
-        </p>
-        {draft && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (busy || teamUnavailable || !draft.title.trim()) return;
-              const { specialists, ...fields } = draft;
-              const task = { ...fields, title: fields.title.trim() };
-              mutate(
-                specialists
-                  ? { ...task, action: 'create-team', desk: 'engineering' }
-                  : { ...task, action: 'create' },
-              );
-            }}
-          >
-            <label className="title-field">
-              Task
-              <input
-                required
-                maxLength={240}
-                value={draft.title}
-                disabled={isPending}
-                placeholder="Draft a launch checklist"
-                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-              />
-            </label>
-            <label>
-              Assign to
-              <select
-                value={draft.desk}
-                disabled={isPending}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    desk: e.target.value as Desk,
-                    specialists: false,
-                  })
-                }
-              >
-                <DeskOptions />
-              </select>
-            </label>
-            <label>
-              Priority
-              <select
-                value={draft.priority}
-                disabled={isPending}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    priority: e.target.value as WorkRequest['priority'],
-                  })
-                }
-              >
-                <option value="high">High</option>
-                <option value="normal">Normal</option>
-                <option value="low">Low</option>
-              </select>
-            </label>
-            <label>
-              Due date (optional)
-              <input
-                type="date"
-                value={draft.due ?? ''}
-                disabled={isPending}
-                onChange={(e) =>
-                  setDraft({ ...draft, due: e.target.value || null })
-                }
-              />
-            </label>
-            {canAddTeam && (
-              <label className="title-field team-option">
-                <input
-                  type="checkbox"
-                  aria-labelledby="team-option-name"
-                  aria-describedby="team-option-detail"
-                  checked={draft.specialists}
-                  disabled={isPending}
-                  onChange={(e) =>
-                    setDraft({ ...draft, specialists: e.target.checked })
-                  }
-                />
-                <span>
-                  <strong id="team-option-name">
-                    Bring in three specialists
-                  </strong>
-                  <span id="team-option-detail">
-                    Backend, Frontend and QA review this task in parallel. The
-                    Engineering lead combines their findings for the Chief of
-                    Staff.
-                    {draft.specialists && (
-                      <span>
-                        The first pass reserves $0.05. Retries count toward the
-                        same AI budget. This review won’t change code. You can
-                        get an approval alert if you’ve enabled WhatsApp alerts.
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </label>
-            )}
-            {canAddTeam && draft.title.trim() && (
-              <div className="actions title-field">
-                <button
-                  type="button"
-                  className="subtle"
-                  disabled={isPending}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      specialists: !!crossStack && capacity >= 5,
-                    })
-                  }
-                >
-                  Choose team for me
-                </button>
-                <p>
-                  {!crossStack
-                    ? 'A single lead can start this review.'
-                    : capacity < 5
-                      ? 'Limited budget remaining. Start with one lead.'
-                      : 'This touches both app and server. A parallel review can cover both and QA.'}
-                </p>
-              </div>
-            )}
-            {teamUnavailable && (
-              <p className="title-field" role="alert">
-                Team reviews are unavailable. Wait for access to return or start
-                a new task.
-              </p>
-            )}
-            <div className="row title-field">
-              <p>
-                Queue a read-only AI review. Keep private information out of the
-                task.
-              </p>
+      <section
+        className="queue"
+        ref={queueRef}
+        tabIndex={-1}
+        aria-label="Task board"
+      >
+        {detail ? (
+          <div className="row">
+            <button className="link" onClick={() => workspace?.go('overview')}>
+              ← Back to overview
+            </button>
+            <button className="subtle" onClick={() => workspace?.go('tasks')}>
+              Open tasks
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="row shift-head">
+              <h2>Task board</h2>
               <button
-                type="submit"
+                type="button"
+                disabled={busy}
                 className="accent"
-                disabled={busy || teamUnavailable || !draft.title.trim()}
+                aria-expanded={!!draft}
+                onClick={() => setDraft(draft ? null : emptyTask)}
               >
-                {draft.specialists ? 'Queue team review' : 'Queue task'}
+                {draft ? (
+                  <>
+                    <X size={15} aria-hidden />
+                    Cancel
+                  </>
+                ) : (
+                  <>
+                    <Plus size={15} aria-hidden />
+                    New task
+                  </>
+                )}
               </button>
             </div>
-          </form>
-        )}
-        {!learningChange && !monitorChange && notice}
-        <div className="filters">
-          <select
-            aria-label="Filter task status"
-            value={stage}
-            onChange={(e) => setStage(e.target.value)}
-          >
-            <option value="open">Open tasks</option>
-            {(team.coding !== undefined || jobs.some((job) => job.code)) && (
-              <option value="code">Code in progress</option>
+            <p className="explain">
+              Open a report to review the team’s work. Completed tasks stay here
+              for 30 days.
+            </p>
+            {draft && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (busy || teamUnavailable || !draft.title.trim()) return;
+                  const { specialists, ...fields } = draft;
+                  const task = { ...fields, title: fields.title.trim() };
+                  mutate(
+                    specialists
+                      ? { ...task, action: 'create-team', desk: 'engineering' }
+                      : { ...task, action: 'create' },
+                  );
+                }}
+              >
+                <label className="title-field">
+                  Task
+                  <input
+                    required
+                    maxLength={240}
+                    value={draft.title}
+                    disabled={isPending}
+                    placeholder="Draft a launch checklist"
+                    onChange={(e) =>
+                      setDraft({ ...draft, title: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Assign to
+                  <select
+                    value={draft.desk}
+                    disabled={isPending}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        desk: e.target.value as Desk,
+                        specialists: false,
+                      })
+                    }
+                  >
+                    <DeskOptions />
+                  </select>
+                </label>
+                <label>
+                  Priority
+                  <select
+                    value={draft.priority}
+                    disabled={isPending}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        priority: e.target.value as WorkRequest['priority'],
+                      })
+                    }
+                  >
+                    <option value="high">High</option>
+                    <option value="normal">Normal</option>
+                    <option value="low">Low</option>
+                  </select>
+                </label>
+                <label>
+                  Due date (optional)
+                  <input
+                    type="date"
+                    value={draft.due ?? ''}
+                    disabled={isPending}
+                    onChange={(e) =>
+                      setDraft({ ...draft, due: e.target.value || null })
+                    }
+                  />
+                </label>
+                {canAddTeam && (
+                  <label className="title-field team-option">
+                    <input
+                      type="checkbox"
+                      aria-labelledby="team-option-name"
+                      aria-describedby="team-option-detail"
+                      checked={draft.specialists}
+                      disabled={isPending}
+                      onChange={(e) =>
+                        setDraft({ ...draft, specialists: e.target.checked })
+                      }
+                    />
+                    <span>
+                      <strong id="team-option-name">
+                        Bring in three specialists
+                      </strong>
+                      <span id="team-option-detail">
+                        Backend, Frontend and QA review this task in parallel.
+                        The Engineering lead combines their findings for the
+                        Chief of Staff.
+                        {draft.specialists && (
+                          <span>
+                            The first pass reserves $0.05. Retries count toward
+                            the same AI budget. This review won’t change code.
+                            You can get an approval alert if you’ve enabled
+                            WhatsApp alerts.
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </label>
+                )}
+                {canAddTeam && draft.title.trim() && (
+                  <div className="actions title-field">
+                    <button
+                      type="button"
+                      className="subtle"
+                      disabled={isPending}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          specialists: !!crossStack && capacity >= 5,
+                        })
+                      }
+                    >
+                      Choose team for me
+                    </button>
+                    <p>
+                      {!crossStack
+                        ? 'A single lead can start this review.'
+                        : capacity < 5
+                          ? 'Limited budget remaining. Start with one lead.'
+                          : 'This touches both app and server. A parallel review can cover both and QA.'}
+                    </p>
+                  </div>
+                )}
+                {teamUnavailable && (
+                  <p className="title-field" role="alert">
+                    Team reviews are unavailable. Wait for access to return or
+                    start a new task.
+                  </p>
+                )}
+                <div className="row title-field">
+                  <p>
+                    Queue a read-only AI review. Keep private information out of
+                    the task.
+                  </p>
+                  <button
+                    type="submit"
+                    className="accent"
+                    disabled={busy || teamUnavailable || !draft.title.trim()}
+                  >
+                    {draft.specialists ? 'Queue team review' : 'Queue task'}
+                  </button>
+                </div>
+              </form>
             )}
-            {Object.entries(stages).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter task desk"
-            value={desk}
-            onChange={(e) => setDesk(e.target.value)}
-          >
-            <option value="">All desks</option>
-            <DeskOptions />
-          </select>
-          {needsReview > 0 && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setStage('approval');
-                setDesk('');
-              }}
+          </>
+        )}
+        {!learningChange &&
+          !monitorChange &&
+          variables?.action !== 'pause' &&
+          variables?.action !== 'resume' &&
+          notice}
+        {!detail && (
+          <div className="filters">
+            <select
+              aria-label="Filter task status"
+              value={stage}
+              onChange={(e) => setStage(e.target.value)}
             >
-              {needsReview} awaiting your review
-            </button>
-          )}
-        </div>
+              <option value="open">Open tasks</option>
+              {(team.coding !== undefined || jobs.some((job) => job.code)) && (
+                <option value="code">Code in progress</option>
+              )}
+              {Object.entries(stages).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter task desk"
+              value={desk}
+              onChange={(e) => setDesk(e.target.value)}
+            >
+              <option value="">All desks</option>
+              <DeskOptions />
+            </select>
+            {needsReview > 0 && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setStage('approval');
+                  setDesk('');
+                }}
+              >
+                {needsReview} awaiting your review
+              </button>
+            )}
+          </div>
+        )}
         {!visible.length ? (
           <p className="empty">
-            {jobs.length
-              ? 'No matching tasks.'
-              : 'New assignments and scheduled work will appear here.'}
+            {detail
+              ? 'This task is no longer on the board.'
+              : jobs.length
+                ? 'No matching tasks.'
+                : 'New assignments and scheduled work will appear here.'}
           </p>
         ) : (
           <ul className="jobs">
@@ -845,33 +915,54 @@ export default function TeamBoard({
                 current !== 'running' &&
                 current !== 'completed' &&
                 job.code?.status !== 'draft';
+              const waiting = current === 'queued' || current === 'review';
               return (
-                <li key={job.id} data-desk={job.desk}>
-                  <div className="row">
-                    <strong>
-                      {desks[job.desk]} <span>#{job.id}</span>
-                    </strong>
-                    <b data-stage={current}>
-                      {current === 'code'
-                        ? 'Code in progress'
-                        : stages[current]}
-                    </b>
+                <li
+                  key={job.id}
+                  data-task-id={job.id}
+                  tabIndex={-1}
+                  data-desk={job.desk}
+                >
+                  <div className="task-heading">
+                    <div className="row">
+                      <strong>
+                        {desks[job.desk]} <span>#{job.id}</span>
+                      </strong>
+                      <b data-stage={current}>
+                        {current === 'code'
+                          ? 'Code in progress'
+                          : stages[current]}
+                      </b>
+                    </div>
+                    <h3>{job.title}</h3>
+                    <p className="job-meta">
+                      <span data-priority={job.priority}>
+                        {job.priority} priority
+                      </span>{' '}
+                      ·{' '}
+                      {job.source === 'owner'
+                        ? 'Assigned by you'
+                        : job.source === 'monitor'
+                          ? 'Monitoring'
+                          : 'Scheduled'}
+                      {job.specialists && ' · Backend, Frontend & QA'}
+                      {job.due && ' · Due ' + job.due} · Updated{' '}
+                      {time.format(job.updatedAt)} MYT
+                    </p>
                   </div>
-                  <h3>{job.title}</h3>
-                  <p className="job-meta">
-                    <span data-priority={job.priority}>
-                      {job.priority} priority
-                    </span>{' '}
-                    ·{' '}
-                    {job.source === 'owner'
-                      ? 'Owner'
-                      : job.source === 'monitor'
-                        ? 'Monitoring'
-                        : 'Scheduled'}
-                    {job.specialists && ' · Backend, Frontend & QA'}
-                    {job.due && ' · Due ' + job.due} ·{' '}
-                    {time.format(job.updatedAt)} MYT
-                  </p>
+                  {waiting && (
+                    <p className="task-next">
+                      {!available
+                        ? 'Waiting for the team to reconnect.'
+                        : !enabled
+                          ? 'Resume the team schedule to continue.'
+                          : exhausted
+                            ? 'The AI budget has reached its limit.'
+                            : current === 'review'
+                              ? 'The Chief of Staff checks this report next.'
+                              : 'Waiting for the assigned agent to start.'}
+                    </p>
+                  )}
                   {job.decision && (
                     <p className="job-meta">
                       {decisions[job.decision] ?? job.decision}
@@ -904,7 +995,14 @@ export default function TeamBoard({
                       ) && ' · Check GitHub before taking further action.'}
                     </p>
                   )}
-                  {job.reason && <p className="reason">{job.reason}</p>}
+                  {job.reason && (
+                    <p className="reason">
+                      {job.reason ===
+                      'Unverified claim withheld. Retry limit reached.'
+                        ? 'The team could not verify a claim in the draft after two attempts. Check the source data or ask for a narrower review.'
+                        : job.reason}
+                    </p>
+                  )}
                   {job.source === 'owner' && job.code && (
                     <CodeProgress
                       key={job.code.commitSha}
@@ -917,7 +1015,11 @@ export default function TeamBoard({
                     />
                   )}
                   {job.result && (
-                    <details>
+                    <details
+                      ref={detail ? reportRef : undefined}
+                      className="task-report"
+                      data-review={review}
+                    >
                       <summary>
                         {review ? 'Read report & decide' : 'Read report'}
                       </summary>
@@ -957,7 +1059,7 @@ export default function TeamBoard({
                       <button
                         type="button"
                         disabled={busy}
-                        className="subtle"
+                        className="accent"
                         onClick={() => mutate({ action: 'queue', id: job.id })}
                       >
                         {job.state === 'blocked'
@@ -971,8 +1073,9 @@ export default function TeamBoard({
                       (closing === job.id ? (
                         <>
                           <span>
-                            This archives the task without taking external
-                            action.
+                            {review
+                              ? 'This archives the report without approving it.'
+                              : 'This archives the task without taking external action.'}
                           </span>
                           <button
                             type="button"
@@ -996,7 +1099,7 @@ export default function TeamBoard({
                       ) : (
                         <button
                           type="button"
-                          className="subtle"
+                          className="task-close"
                           disabled={isPending}
                           onClick={() => setClosing(job.id)}
                         >
@@ -1009,6 +1112,14 @@ export default function TeamBoard({
             })}
           </ul>
         )}
+        <details className="task-help">
+          <summary>WhatsApp shortcuts</summary>
+          <p>
+            Send <code>reports</code> for recent work. Replace 123 with the task
+            number in <code>result 123</code> to read a report or{' '}
+            <code>queue 123</code> to request a review.
+          </p>
+        </details>
       </section>
     </>
   );

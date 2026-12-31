@@ -1,0 +1,192 @@
+/* The activity panel shares the pixel portraits with the interactive room. */
+.layout aside {
+  --feed-ink: #1c2d41;
+  --feed-muted: #566679;
+  --feed-teal: #08695e;
+  --feed-line: #e3e9ea;
+  color: var(--feed-ink);
+  background: #fff;
+  min-width: 0;
+  border-color: var(--feed-line);
+  box-shadow: none;
+}
+.layout aside .heading {
+  display: block;
+  padding: 16px 17px 12px;
+  border-color: var(--feed-line);
+}
+.layout aside .heading .row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.layout aside #scope {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+.layout aside .activity-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--feed-muted);
+  background: #f0f3f6;
+  border-radius: 20px;
+  padding: 3px 9px;
+}
+.layout aside .activity-mode[data-mode='Live'] {
+  background: #def7ea;
+  color: var(--feed-teal);
+}
+.layout aside .activity-mode[data-mode='Live']::before {
+  content: '';
+  background: currentColor;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+.layout aside .activity-mode:is([data-mode='Sample'], [data-mode='Replay']) {
+  background: #fff0d9;
+  color: #87520d;
+}
+.layout aside #clear {
+  margin-left: auto;
+  padding: 4px 0;
+}
+.layout aside #runs {
+  width: 100%;
+  max-width: none;
+  margin-top: 12px;
+  min-height: 37px;
+  background: #f8fafb;
+  color: var(--feed-ink);
+  border: 1px solid #d5dee3;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.layout aside #filters {
+  padding: 10px 16px;
+  gap: 6px;
+  border-color: var(--feed-line);
+}
+.layout aside .history-seat {
+  border-radius: 8px;
+  border: 1px solid #dce3e7;
+  line-height: 1.2;
+  font-size: 12px;
+  padding: 7px 9px;
+  background: #fff;
+  color: var(--feed-muted);
+  font-weight: 580;
+}
+.layout aside .history-seat::before {
+  content: none;
+}
+.layout aside .history-seat:hover {
+  color: var(--feed-teal);
+  border-color: #88c5bf;
+}
+.layout aside .history-seat[aria-pressed='true'] {
+  background: var(--feed-teal);
+  color: white;
+  border-color: var(--feed-teal);
+}
+.layout aside #log {
+  scrollbar-color: #c2cdd4 transparent;
+  scrollbar-width: thin;
+  min-height: 150px;
+}
+.layout aside #log:focus-visible {
+  outline-offset: -3px;
+}
+.layout aside article {
+  border-color: var(--feed-line);
+  padding: 14px 0;
+  margin: 0 17px;
+}
+.layout aside .avatar {
+  flex: none;
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+}
+.layout aside article > div {
+  min-width: 0;
+}
+.layout aside article .row {
+  margin: 0;
+  gap: 3px 9px;
+}
+.layout aside article strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 690;
+  color: var(--feed-ink);
+}
+.layout aside article time {
+  color: var(--feed-muted);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.layout aside .event-action {
+  color: var(--feed-muted);
+  font-size: 12px;
+}
+.layout aside article[data-kind='stopped'] .event-action {
+  color: #ad3e22;
+  font-weight: 650;
+}
+.layout
+  aside
+  article:is([data-kind='brief'], [data-kind='report'])
+  .event-action {
+  color: var(--feed-teal);
+  font-weight: 560;
+}
+.layout aside article .note {
+  color: #33465a;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+.layout aside #clear,
+.layout aside .more {
+  color: var(--feed-teal);
+  font-weight: 660;
+}
+.layout aside #clear:hover,
+.layout aside .more:hover {
+  text-decoration: underline;
+}
+.layout aside #hint,
+.layout aside .intro {
+  color: var(--feed-muted);
+  border-color: var(--feed-line);
+  font-size: 12px;
+  padding: 11px 17px;
+}
+.layout aside .intro {
+  font-size: 14px;
+  padding-top: 19px;
+}
+@media (max-width: 540px) {
+  .layout aside #runs {
+    font-size: 16px;
+    padding: 9px;
+  }
+  .layout aside .history-seat {
+    padding: 9px;
+  }
+  .layout aside .heading,
+  .layout aside #filters,
+  .layout aside #hint {
+    padding-inline: 13px;
+  }
+  .layout aside article {
+    margin-inline: 13px;
+  }
+}

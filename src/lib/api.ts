@@ -594,7 +594,7 @@ export const api = {
   office: (signal: AbortSignal) =>
     request<{
       now: number;
-      runs: { id: string }[];
+      runs: { id: string; status?: string }[];
       tasks?: string[];
       preferences?: string[];
       workforce?: Workforce;

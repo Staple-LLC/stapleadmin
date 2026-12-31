@@ -901,3 +901,29 @@ it('selects parallel review only for cross-stack work with room in the budget an
   expect(specialistsOption().checked).toBe(false);
   expect(action).not.toHaveBeenCalled();
 });
+
+it('explains the next step for paused and scheduled reviews without changing a task', () => {
+  const team: Workforce = {
+    ...example,
+    jobs: [{ ...example.jobs[0], state: 'review', result: 'Draft work' }],
+  };
+  const { update } = mount(team);
+  expect(screen.getByText(/Resume the team schedule to continue/)).toBeTruthy();
+  const row = screen.getByText('Write copy').closest('li');
+  expect(row?.dataset.taskId).toBe('1');
+  expect(row?.tabIndex).toBe(-1);
+  update({ ...team, enabled: true });
+  expect(
+    screen.getByText(/Chief of Staff checks this report next/),
+  ).toBeTruthy();
+  expect(screen.queryByText('Read report & decide')).toBeNull();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('makes closing a report distinct from approving it', () => {
+  proposal();
+  click('Mark complete');
+  expect(screen.getByText(/without approving it/)).toBeTruthy();
+  click('Cancel');
+  expect(action).not.toHaveBeenCalled();
+});
