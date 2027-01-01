@@ -643,7 +643,45 @@ export interface TeamEvaluations {
   proposals: { desk: Desk; kind: string; count: number; proposal: string }[];
 }
 
+export interface GrowthView {
+  automatic: boolean;
+  scheduled: boolean;
+  monitoring: boolean;
+  learning: boolean;
+  goals: {
+    id: number;
+    metric: string;
+    label: string;
+    target: number;
+    deadline: string;
+    baseline: number | null;
+    current: number | null;
+    status: string;
+    steps: { task: number; desk: Desk; state: string }[];
+  }[];
+  rules: {
+    desk: Desk;
+    state: string;
+    baseline: number;
+    measured: number | null;
+    samples: number;
+    guidance: string;
+  }[];
+}
 export const api = {
+  growth: (signal: AbortSignal) =>
+    request<GrowthView>('/purrse/growth', { signal, cache: 'no-store' }),
+  changeGrowth: ({
+    path,
+    body,
+  }: {
+    path: string;
+    body?: { metric: string; target: number; deadline: string };
+  }) =>
+    request<GrowthView>('/purrse/growth' + path, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   controls: (signal: AbortSignal) =>
     request<TeamControls>('/purrse/controls', { signal, cache: 'no-store' }),
   changeSwitch: ({

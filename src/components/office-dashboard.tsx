@@ -43,6 +43,7 @@ const taskPages = [
 ] as const;
 const resultsPages = [
   ['results', 'Weekly review'],
+  ['growth', 'Goals & projects'],
   ['calls', 'AI call history'],
 ] as const;
 const healthPages = [
@@ -222,7 +223,7 @@ export default function OfficeDashboard({
   const { doc, page, go, activeRun, tester, now } = workspace;
   const section = healthPages.some(([key]) => key === page)
     ? 'activity'
-    : page === 'calls'
+    : page === 'calls' || page === 'growth'
       ? 'results'
       : settingsPages.some(([key]) => key === page)
         ? 'settings'

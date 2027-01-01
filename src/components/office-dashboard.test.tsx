@@ -20,6 +20,9 @@ import PurrseOffice from './purrse-office';
 vi.mock('../lib/api', () => ({
   api: {
     office: vi.fn(),
+    growth: vi.fn(),
+    evaluations: vi.fn(),
+    changeGrowth: vi.fn(),
     features: vi.fn(),
     featureAction: vi.fn(),
     featureQA: vi.fn(),
@@ -377,4 +380,21 @@ it('shows the live delivery setting and a direct review action without spending 
   expect(root.dataset.view).toBe('task');
   expect(api.workforce).not.toHaveBeenCalled();
   expect(api.updateWhatsAppAlerts).not.toHaveBeenCalled();
+});
+
+it('opens goals inside Performance without starting a trial', async () => {
+  vi.mocked(api.growth).mockResolvedValue({
+    goals: [],
+    rules: [],
+    automatic: false,
+    scheduled: true,
+    learning: true,
+    monitoring: true,
+  });
+  const { root, get, nav } = await mount();
+  fireEvent.click(nav.getByText('Performance'));
+  fireEvent.click(get('hq-menu').getByText('Goals & projects'));
+  expect(root.dataset.view).toBe('growth');
+  await waitFor(() => expect(root.textContent).toContain('Set a target'));
+  expect(api.changeGrowth).not.toHaveBeenCalled();
 });

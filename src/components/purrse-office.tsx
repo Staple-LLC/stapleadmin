@@ -1,3 +1,4 @@
+import Growth from './growth';
 import { useRef, useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -179,6 +180,7 @@ export default function PurrseOffice() {
               <TeamKnowledge key={String(data.workforce.learning)} />
             )}
             {page === 'results' && <TeamScorecard />}
+            {page === 'growth' && <Growth go={setPage} />}
             {page === 'features' && <FeatureCentre feed={features} />}
             <TeamBoard
               workspace={
