@@ -182,6 +182,81 @@
   text-align: right;
   white-space: nowrap;
 }
+.acu-outcomes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.acu-outcome-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.acu-outcome-stats b {
+  font-size: clamp(20px, 3vw, 26px);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.acu-outcome-strip {
+  overflow: hidden;
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+}
+.acu-outcomes [data-result='unchanged'] {
+  background: #277960;
+}
+.acu-outcomes [data-result='corrected'] {
+  background: #d18b22;
+}
+.acu-outcomes [data-result='totalOnly'] {
+  background: #507ab6;
+}
+.acu-outcomes [data-result='failed'] {
+  background: #c04d45;
+}
+.acu-outcomes [data-result='abandoned'] {
+  background: #82908a;
+}
+.acu-outcome-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+}
+.acu-outcome-labels li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.acu-outcome-labels i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.acu-outcomes summary {
+  margin: 0;
+}
+.acu-outcomes tr th:first-child {
+  text-align: left;
+}
+.acu-outcomes th,
+.acu-outcomes td {
+  color: #344f44;
+  white-space: normal;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.acu-outcomes thead th {
+  color: #193f35;
+  font-weight: 600;
+}
+.acu-outcomes table {
+  table-layout: fixed;
+}
+.acu-outcomes .acu-table {
+  margin: 8px 0;
+}
 .acu td,
 .acu th {
   padding: 8px;
@@ -193,6 +268,10 @@
   }
 }
 @media (max-width: 640px) {
+  .acu-outcomes td,
+  .acu-outcomes th {
+    padding: 7px 3px;
+  }
   .acu-pair {
     grid-template-columns: 1fr;
   }

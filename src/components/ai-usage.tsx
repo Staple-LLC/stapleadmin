@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ScanLine } from 'lucide-react';
-import { api, type UsageDay, type UsageReport } from '../lib/api';
+import {
+  api,
+  type ScanCounts,
+  type UsageDay,
+  type UsageReport,
+} from '../lib/api';
 import './ai-usage.css';
 
 const key = ['purrse-ai-usage'];
@@ -15,7 +20,7 @@ const count = (n: number) => n.toLocaleString('en-US');
 const pct = (n: number, d: number) =>
   d ? ((100 * n) / d).toFixed(1) + '%' : '—';
 function sums(days: UsageDay[]) {
-  const sum = (k: Exclude<keyof UsageDay, 'day'>) =>
+  const sum = (k: Exclude<keyof UsageDay, 'day' | 'onDevice' | 'withAi'>) =>
     days.reduce((s, r) => s + r[k], 0);
   return {
     spent: sum('spent'),
@@ -29,6 +34,166 @@ function sums(days: UsageDay[]) {
     scans: sum('scans'),
     assisted: sum('assisted'),
   };
+}
+
+const outcomes = [
+  ['unchanged', 'Amounts unchanged'],
+  ['corrected', 'Amounts edited'],
+  ['totalOnly', 'Total only'],
+  ['failed', 'Failed'],
+  ['abandoned', 'Abandoned'],
+] as const;
+const fields = [
+  ...outcomes.map(([k]) => k),
+  'durationSamples',
+  'durationMs',
+] as const;
+const known = (s: ScanCounts) => outcomes.reduce((n, [k]) => n + s[k], 0);
+const reviewed = (s: ScanCounts) => s.unchanged + s.corrected;
+const average = (s: ScanCounts) =>
+  s.durationSamples
+    ? (s.durationMs / s.durationSamples / 1000).toFixed(2) + ' s'
+    : '—';
+
+// Older clients sent volume only. Exclude those scans from every outcome rate.
+function scanTotals(days: UsageDay[], source?: 'onDevice' | 'withAi') {
+  const total: ScanCounts = {
+    unchanged: 0,
+    corrected: 0,
+    totalOnly: 0,
+    failed: 0,
+    abandoned: 0,
+    durationMs: 0,
+    durationSamples: 0,
+  };
+  for (const d of days) {
+    for (const method of ['onDevice', 'withAi'] as const) {
+      if (source && source !== method) continue;
+      const row = d[method];
+      const volume = method === 'withAi' ? d.assisted : d.scans - d.assisted;
+      if (
+        !row ||
+        !fields.every((k) => Number.isSafeInteger(row[k]) && row[k] >= 0) ||
+        known(row) > volume ||
+        row.durationSamples > known(row)
+      )
+        continue;
+      for (const k of fields) total[k] += row[k];
+    }
+  }
+  return total;
+}
+
+function ScanOutcomes({ days, volume }: { days: UsageDay[]; volume: number }) {
+  const total = scanTotals(days);
+  const reported = known(total);
+  const methods = [
+    { name: 'On device', stats: scanTotals(days, 'onDevice') },
+    { name: 'AI requested', stats: scanTotals(days, 'withAi') },
+  ];
+  const comparison: [string, (s: ScanCounts) => string][] = [
+    ['Itemized reviews', (s) => count(reviewed(s))],
+    [
+      'Amounts edited',
+      (s) =>
+        reviewed(s)
+          ? count(s.corrected) + ' (' + pct(s.corrected, reviewed(s)) + ')'
+          : '—',
+    ],
+    ['Total only', (s) => count(s.totalOnly)],
+    ['Failed', (s) => count(s.failed)],
+    ['Abandoned', (s) => count(s.abandoned)],
+    ['Average time', average],
+    ['Timed scans', (s) => count(s.durationSamples)],
+  ];
+  return (
+    <section className="acu-outcomes" aria-label="Scan outcomes">
+      <div className="acu-line">
+        <strong>Scan outcomes</strong>
+        <small>
+          {count(reported)} of {count(volume)} opt-in scans with an outcome
+        </small>
+      </div>
+      {!reported ? (
+        <small>
+          {volume
+            ? 'Outcomes are unavailable for these scans. Older apps only report scan volume.'
+            : 'No opt-in receipt scans reported this month.'}
+        </small>
+      ) : (
+        <>
+          <div className="acu-outcome-stats">
+            <div>
+              <small>Amount correction rate</small>
+              <b>{pct(total.corrected, reviewed(total))}</b>
+              <small>
+                {count(total.corrected)} of {count(reviewed(total))} itemized
+                reviews
+              </small>
+            </div>
+            <div>
+              <small>Average processing time</small>
+              <b>{average(total)}</b>
+              <small>{count(total.durationSamples)} timed scans</small>
+            </div>
+          </div>
+          <div className="acu-outcome-strip" aria-hidden="true">
+            {outcomes.map(([k]) => (
+              <i
+                key={k}
+                data-result={k}
+                style={{ width: (100 * total[k]) / reported + '%' }}
+              />
+            ))}
+          </div>
+          <ul className="acu-outcome-labels">
+            {outcomes.map(([k, label]) => (
+              <li key={k}>
+                <i data-result={k} />
+                {label} <b>{count(total[k])}</b>
+              </li>
+            ))}
+          </ul>
+          <small>
+            Edits reflect user behavior. A receipt can still contain errors when
+            no amounts changed.
+          </small>
+          <details>
+            <summary>Compare on-device and AI requests</summary>
+            <div className="acu-table">
+              <table aria-label="Outcomes by scan method">
+                <thead>
+                  <tr>
+                    <th scope="col">Method</th>
+                    {methods.map(({ name, stats }) => (
+                      <th key={name} scope="col">
+                        {name}
+                        {!known(stats) && <small>No outcomes reported</small>}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparison.map(([label, format]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      {methods.map(({ name, stats }) => (
+                        <td key={name}>{known(stats) ? format(stats) : '—'}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <small>
+              AI requests include scans that fell back to the phone. Only scans
+              with reported outcomes are shown.
+            </small>
+          </details>
+        </>
+      )}
+    </section>
+  );
 }
 
 function Budget({ report }: { report: UsageReport }) {
@@ -164,7 +329,9 @@ export function Report({ report: r }: { report: UsageReport }) {
           </span>
           <span>
             {active
-              ? 'Enabled'
+              ? left >= 2e7
+                ? 'Enabled'
+                : 'Text requests only'
               : !r.configured
                 ? 'Provider not configured'
                 : !budget
@@ -186,7 +353,7 @@ export function Report({ report: r }: { report: UsageReport }) {
             count(m.attempts - settled) + ' unresolved',
           ],
           [
-            'Verified suggestions',
+            'Passed AI response checks',
             pct(m.accepted, settled),
             count(m.accepted) + ' of ' + count(settled) + ' settled calls',
           ],
@@ -208,6 +375,7 @@ export function Report({ report: r }: { report: UsageReport }) {
           </article>
         ))}
       </div>
+      <ScanOutcomes days={days} volume={m.scans} />
       <section>
         <div className="acu-line">
           <strong>Daily cost</strong>
@@ -307,9 +475,9 @@ export function Report({ report: r }: { report: UsageReport }) {
         </section>
       </div>
       <small>
-        Costs use provider token counts and configured rates. Each request holds
-        $0.01 until usage is known. The separate Purrse agent budget is
-        excluded.
+        Costs use provider token counts and configured rates. Each photo request
+        reserves $0.02 and each text request reserves $0.01 until usage is
+        known. The separate Purrse agent budget is excluded.
       </small>
     </>
   );

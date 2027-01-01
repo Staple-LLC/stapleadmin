@@ -755,7 +755,7 @@ export const api = {
       body: JSON.stringify(selection),
     }),
   aiUsage: (signal: AbortSignal) =>
-    request<UsageReport>('/purrse/ai-usage', { signal }),
+    request<UsageReport>('/purrse/ai-usage', { signal, cache: 'no-store' }),
   changeAiBudget: (change: { cents: number; version: number }) =>
     request<void>('/purrse/ai-usage', {
       method: 'PUT',
@@ -974,6 +974,15 @@ export const api = {
   invoices: resource<Invoice, InvoiceInput>('invoices'),
 };
 
+export type ScanCounts = {
+  unchanged: number;
+  corrected: number;
+  totalOnly: number;
+  failed: number;
+  abandoned: number;
+  durationMs: number;
+  durationSamples: number;
+};
 export type UsageDay = {
   day: string;
   spent: number;
@@ -986,6 +995,8 @@ export type UsageDay = {
   rejected: number;
   scans: number;
   assisted: number;
+  onDevice?: ScanCounts | null;
+  withAi?: ScanCounts | null;
 };
 export type UsageReport = {
   today: string;

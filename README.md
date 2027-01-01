@@ -60,6 +60,21 @@ Restart the backend to apply V10/V11 before using Billing. Stripe defaults to DI
 
 Vercel builds use the Staple Admin public Auth origin and publishable key in vite.config.ts. Update the pair together when rotating the public key. Local and Docker builds use the environment settings above.
 
+## Purrse receipt monitoring
+
+Owners can open **AI Usage & Costs → Scan outcomes** for the current UTC month.
+The correction rate counts itemized reviews with changes to amounts, divided by all
+itemized reviews. Logging only the total, failed reads, abandoned scans and older
+scans without outcomes stay outside that calculation. Average processing time uses
+only scans with timings. Both metrics reflect opt-in reporting. Measuring accuracy
+requires comparing scans with independently checked receipts.
+
+Expand **Compare on-device and AI requests** to compare the two groups. AI requests
+include scans where the app continued locally after requesting assistance. One scan
+can have several billable attempts. See the separate call counts and cost estimate
+for billing. Older servers can still show volume and spending until Purrse migration
+V54 and the updated Staple OS backend are available.
+
 ## Purrse HQ office
 
 Open `/office/index.html#preview` locally to watch a looping sample Engineering review. The sample is client-side only and uses no account data or AI calls. Inside the dashboard, Preview team runs once and yields to incoming live assignments.
