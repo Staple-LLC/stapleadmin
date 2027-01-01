@@ -62,6 +62,9 @@ it('requires explicit consent before enabling paid alerts to the linked owner', 
   expect(screen.getByText(/2 of 10 outgoing attempts today/)).toBeTruthy();
   expect(screen.getByText(/0 of 6 alert attempts/)).toBeTruthy();
   fireEvent.click(button('Set up alerts'));
+  expect(
+    screen.getByText(/a separate count of recent team checks/),
+  ).toBeTruthy();
   expect(screen.getByText(/Only the linked owner/)).toBeTruthy();
   expect(screen.getByText(/Twilio and applicable Meta fees/)).toBeTruthy();
   expect(screen.getByText(/within 24 hours/)).toBeTruthy();

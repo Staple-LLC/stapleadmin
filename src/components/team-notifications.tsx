@@ -10,11 +10,15 @@ import { time } from './team-labels';
 
 const queryKey = ['purrse-notifications'];
 const topics = [
-  ['morning', 'Morning briefing', 'Today’s priorities at 09:00 daily'],
+  [
+    'morning',
+    'Morning briefing',
+    'At 09:00, see your priorities and a separate count of recent team checks that still need attention.',
+  ],
   [
     'urgent',
     'Urgent alerts',
-    'Repeated service check failures or fatal app errors detected by monitoring. Blocked task alerts also require Team controls opt-in.',
+    'Repeated service check failures or fatal app errors detected by monitoring. For alerts about tasks you assigned, also enable Blocked task alerts in Team controls.',
   ],
   ['approvals', 'Review requests', 'New reports that need your approval'],
   ['evening', 'Evening recap', 'Today’s progress at 18:00 daily'],

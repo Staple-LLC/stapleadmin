@@ -35,6 +35,7 @@ it('does not enable messaging when navigating, requires confirmation and can swi
   const toggle = await view.findByRole('switch', {
     name: 'Blocked task alerts',
   });
+  expect(view.getByText(/Routine team checks stay in HQ/)).toBeTruthy();
   fireEvent.click(toggle);
   expect(api.changeSwitch).not.toHaveBeenCalled();
   fireEvent.click(view.getByText('Cancel'));

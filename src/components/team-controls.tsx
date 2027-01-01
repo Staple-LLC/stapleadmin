@@ -23,7 +23,7 @@ const options: [TeamSwitch, string, string][] = [
   [
     'escalation',
     'Blocked task alerts',
-    'With WhatsApp and urgent alerts on, send one alert after retries fail. At most one every six hours. Messaging charges may apply.',
+    'Get a WhatsApp alert if a task you assigned still needs help after a retry. Routine team checks stay in HQ. Requires urgent alerts. At most one blocked task alert every six hours. Messaging charges may apply.',
   ],
   [
     'evaluation',
