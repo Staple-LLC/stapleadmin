@@ -422,14 +422,16 @@ function render() {
       'review failed': 'Review failed',
     }[r.outcome];
     const interrupted = events.some((e) => e.kind === 'stopped');
-    const summary = interrupted
-      ? reports
-        ? 'Some steps interrupted · '
-        : 'No reports · '
-      : '';
-    if (outcome && mode !== 'active')
+    const summary =
+      interrupted && !r.finding
+        ? reports
+          ? 'Some steps interrupted · '
+          : 'No reports · '
+        : '';
+    const label = r.finding || outcome;
+    if (label && mode !== 'active')
       $('#info').textContent =
-        summary + outcome + ' · ' + runDate(events.at(-1)?.at ?? r.start);
+        summary + label + ' · ' + runDate(events.at(-1)?.at ?? r.start);
   }
   if (sample) $('#info').textContent = 'Local preview · No AI calls';
   runSelect.disabled = !!sample;

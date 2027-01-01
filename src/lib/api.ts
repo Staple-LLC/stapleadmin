@@ -490,7 +490,21 @@ export interface CodeRun extends CodeTarget {
   prNumber: string | null;
   reason: string | null;
 }
+export interface Investigation {
+  outcome:
+    'verified' | 'partial' | 'monitoring' | 'inconclusive' | 'needs_owner';
+  summary: string;
+  nextStep: string;
+  evidence: {
+    checkId?: string;
+    source: string;
+    status: string;
+    checkedAt: number | null;
+    detail: string;
+  }[];
+}
 export interface TeamJob extends WorkRequest {
+  investigation?: Investigation | null;
   specialists?: boolean;
   code?: CodeRun | null;
   decision?: string | null;

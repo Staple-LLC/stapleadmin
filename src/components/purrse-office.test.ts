@@ -425,6 +425,24 @@ it('distinguishes a sample, replay and filtered history from the live office', (
   expect(button('.activity-mode').hidden).toBe(true);
 });
 
+it('describes a closed investigation by its outcome in the conversation history', () => {
+  loadOffice();
+  const now = Date.now();
+  const run = {
+    id: 'job-20',
+    start: now,
+    status: 'done',
+    outcome: 'completed',
+    finding: 'Inconclusive',
+    events: [
+      { ...event(1, 4, 0, 'assign', 'Check the latest build'), at: now },
+    ],
+  };
+  update({ now, runs: [run] });
+  expect(content('#info')).toContain('Inconclusive');
+  expect(content('#info')).not.toContain('Completed');
+});
+
 it('can filter the current conversation without the canvas and expand multi-line notes', () => {
   loadOffice();
   const detail = 'Line one\nLine two\nLine three\nLine four';

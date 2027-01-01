@@ -74,6 +74,55 @@
   background: #e9f1fd;
   color: #285193;
 }
+#workforce .jobs [data-stage='completed'][data-outcome='verified'] {
+  color: #125b4e;
+  background: #e0f6eb;
+}
+#workforce .jobs [data-stage='completed'][data-outcome='monitoring'] {
+  color: #285193;
+  background: #e9f1fd;
+}
+#workforce .finding {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--line);
+  background: #f7f9fb;
+}
+#workforce .finding p {
+  max-width: 80ch;
+}
+#workforce .finding p:first-child,
+#workforce .finding b {
+  color: var(--cream);
+}
+#workforce .finding p + p {
+  margin-top: 4px;
+}
+.evidence {
+  max-width: 80ch;
+  font-size: 14px;
+  margin: 10px 0 0;
+}
+.evidence div {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.evidence dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.evidence time {
+  color: var(--dim);
+  font-size: 12px;
+  margin-left: auto;
+}
+.evidence dd {
+  margin: 4px 0 0;
+  color: var(--dim);
+}
 #workforce .jobs li > :is(.actions, .task-report, .reason, .code-run) {
   margin: 0;
 }

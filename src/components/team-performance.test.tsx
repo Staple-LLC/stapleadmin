@@ -155,6 +155,32 @@ it('separates decisions, open work, discarded drafts, repeated monitor reviews a
   ).toBeTruthy();
   expect(api.startOutcome).not.toHaveBeenCalled();
 });
+
+it('counts only verified investigations as finished reports', async () => {
+  const outcomes = [
+    'verified',
+    'partial',
+    'monitoring',
+    'inconclusive',
+  ] as const;
+  mount({
+    ...example,
+    jobs: outcomes.map((outcome) => ({
+      ...base,
+      id: outcome,
+      decision: null,
+      investigation: { outcome, summary: 'Status', nextStep: '', evidence: [] },
+    })),
+  });
+  await screen.findByText('Approved recommendation');
+  const engineering = within(screen.getByText('Engineering').closest('li')!);
+  expect(
+    engineering.getByText('Reports finished').nextElementSibling?.textContent,
+  ).toBe('1');
+  expect(
+    engineering.getByText('Open now').nextElementSibling?.textContent,
+  ).toBe('0');
+});
 async function selectChange() {
   const select = await screen.findByLabelText('Approved recommendation');
   fireEvent.change(select, { target: { value: '4' } });

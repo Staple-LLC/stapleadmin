@@ -11,7 +11,7 @@ import {
   type TeamOutcome,
   type Workforce,
 } from '../lib/api';
-import { desks, time } from './team-labels';
+import { desks, fullReport, time } from './team-labels';
 
 const labels: Record<TeamOutcome['status'], string> = {
   improved: 'Improved',
@@ -45,7 +45,8 @@ function DeskResults({
           const jobs = team.jobs.filter((job) => job.desk === desk);
           const finished = jobs.filter((job) => job.state === 'completed');
           const reports = finished.filter(
-            (job) => job.result && !job.reason && job.decision !== 'complete',
+            (job) =>
+              fullReport(job) && !job.reason && job.decision !== 'complete',
           );
           const approved = finished.filter(
             (job) => job.decision === 'approve',

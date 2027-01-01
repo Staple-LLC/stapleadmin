@@ -13,6 +13,7 @@ import TeamMemory from './team-memory';
 import TeamBoard from './team-board';
 import TeamNotifications from './team-notifications';
 import TeamPerformance from './team-performance';
+import { taskLabel } from './team-labels';
 
 export default function PurrseOffice() {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -47,12 +48,21 @@ export default function PurrseOffice() {
   }, [office, isError, tester.data, tester.isError]);
   useEffect(() => {
     if (!office || (!isError && !data)) return;
-    // The animation needs activity and the legacy lists only.
+    // Keep evidence and controls in React. The room only needs a status label.
+    const labels = new Map(
+      data?.workforce?.jobs
+        .filter((job) => job.investigation)
+        .map((job) => ['job-' + job.id, taskLabel(job)]),
+    );
     const feed =
       data && !isError
         ? {
             now: data.now,
-            runs: data.runs,
+            runs: data.runs.map((run) =>
+              labels.has(run.id)
+                ? { ...run, finding: labels.get(run.id) }
+                : run,
+            ),
             tasks: data.tasks,
             preferences: data.preferences,
           }

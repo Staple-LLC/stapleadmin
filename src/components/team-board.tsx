@@ -19,6 +19,7 @@ import {
   api,
   ApiError,
   type Desk,
+  type Investigation,
   type OfficeMonitoring,
   type ReviewLesson,
   type TeamJob,
@@ -27,7 +28,16 @@ import {
   type WorkRequest,
 } from '../lib/api';
 
-import { desks, stages, time } from './team-labels';
+import {
+  desks,
+  findings,
+  fullReport,
+  ownerProposal,
+  stages,
+  taskLabel,
+  taskNotes,
+  time,
+} from './team-labels';
 import TeamMonitoring from './team-monitoring';
 
 const dollars = (cents: number) => '$' + (cents / 100).toFixed(2);
@@ -74,6 +84,37 @@ function DeskOptions() {
       {name}
     </option>
   ));
+}
+
+function Evidence({
+  evidence,
+  summary,
+}: Pick<Investigation, 'evidence' | 'summary'>) {
+  if (!evidence.length) return <p>No source details available.</p>;
+  return (
+    <dl className="evidence" aria-label="Sources checked">
+      {evidence.map(({ source, status, checkedAt, detail, checkId }, index) => (
+        <div key={checkId ?? source + index}>
+          <dt>
+            <b>{source}</b>
+            {checkedAt != null && (
+              <time dateTime={new Date(checkedAt).toISOString()}>
+                {time.format(checkedAt)} MYT
+              </time>
+            )}
+          </dt>
+          <dd>{status}</dd>
+          {detail && detail !== summary && (
+            <dd>
+              {detail.startsWith(source + ' · ')
+                ? detail.slice(source.length + 3)
+                : detail}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 const issue = (error: unknown) => {
@@ -270,7 +311,8 @@ function DecisionPanel({
   const optionalFeedback =
     learning && (choice === 'approve' || choice === 'reject');
   const repo = choice.endsWith('mobile') ? 'purrse' : 'purrse-backend';
-  const allowed = github && !job.code && job.desk === 'engineering';
+  const engineering = !job.code && job.desk === 'engineering';
+  const allowed = github && engineering && fullReport(job);
   const disabled =
     busy ||
     (external && !allowed) ||
@@ -363,9 +405,11 @@ function DecisionPanel({
           'Saves this report as approved in Completed. No GitHub action will run.'
         )}
       </p>
-      {job.desk === 'engineering' && !job.code && !github && (
+      {engineering && !allowed && (
         <small className="title-field">
-          GitHub actions require an enabled schedule and a separate write key.
+          {fullReport(job)
+            ? 'GitHub actions require an enabled schedule and a separate write key.'
+            : 'Code changes and GitHub actions need a verified report.'}
         </small>
       )}
       <div className="title-field actions">
@@ -478,15 +522,13 @@ export default function TeamBoard({
     isSuccess && <p role="status">{success[variables.action]}</p>
   );
   const runIds = new Set(runs.map((run) => run.id));
-  const visible = detail
-    ? jobs.filter((job) => job.id === detail)
-    : jobs.filter(
-        (job) =>
-          (!desk || job.desk === desk) &&
-          (stage === 'open'
-            ? job.state !== 'completed'
-            : taskStage(job) === stage),
-      );
+  const visible = jobs.filter((job) => {
+    if (detail) return job.id === detail;
+    if (desk && job.desk !== desk) return false;
+    if (stage === 'open') return job.state !== 'completed';
+    if (stage === 'needs_owner' && job.state === 'completed') return false;
+    return taskStage(job) === stage || job.investigation?.outcome === stage;
+  });
   useLayoutEffect(() => {
     if (!detail) return;
     if (reportRef.current) reportRef.current.open = true;
@@ -859,6 +901,15 @@ export default function TeamBoard({
                   {label}
                 </option>
               ))}
+              {(jobs.some((job) => job.investigation) || stage in findings) && (
+                <optgroup label="Investigation results">
+                  {Object.entries(findings).map(([outcome, label]) => (
+                    <option key={outcome} value={outcome}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <select
               aria-label="Filter task desk"
@@ -895,16 +946,14 @@ export default function TeamBoard({
             {visible.map((job) => {
               const runId = 'job-' + job.id;
               const current = taskStage(job);
-              const proposal =
-                job.state === 'approval' &&
-                job.source === 'owner' &&
-                !job.decision &&
-                !!job.result;
-              const review =
-                proposal &&
-                current === 'approval' &&
-                job.code?.status !== 'draft';
-              const engineering = proposal && job.desk === 'engineering';
+              const { investigation } = job;
+              const { topic, reason, result } = taskNotes(job);
+              const apiCheck = investigation?.evidence[0]?.checkId === 'api';
+              const review = awaitingOwner(job);
+              const engineering =
+                ownerProposal(job) &&
+                job.desk === 'engineering' &&
+                fullReport(job);
               const canQueue =
                 job.source !== 'monitor' &&
                 !job.code &&
@@ -928,10 +977,13 @@ export default function TeamBoard({
                       <strong>
                         {desks[job.desk]} <span>#{job.id}</span>
                       </strong>
-                      <b data-stage={current}>
+                      <b
+                        data-stage={current}
+                        data-outcome={investigation?.outcome}
+                      >
                         {current === 'code'
                           ? 'Code in progress'
-                          : stages[current]}
+                          : taskLabel(job)}
                       </b>
                     </div>
                     <h3>{job.title}</h3>
@@ -950,6 +1002,21 @@ export default function TeamBoard({
                       {time.format(job.updatedAt)} MYT
                     </p>
                   </div>
+                  {investigation && (
+                    <div className="finding">
+                      {topic && (
+                        <p>
+                          <b>{topic}</b>
+                        </p>
+                      )}
+                      <p>{investigation.summary}</p>
+                      {investigation.nextStep && (
+                        <p>
+                          <b>Next step</b> {investigation.nextStep}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {waiting && (
                     <p className="task-next">
                       {!available
@@ -995,12 +1062,12 @@ export default function TeamBoard({
                       ) && ' · Check GitHub before taking further action.'}
                     </p>
                   )}
-                  {job.reason && (
+                  {reason && (
                     <p className="reason">
-                      {job.reason ===
+                      {reason ===
                       'Unverified claim withheld. Retry limit reached.'
                         ? 'The team could not verify a claim in the draft after two attempts. Check the source data or ask for a narrower review.'
-                        : job.reason}
+                        : reason}
                     </p>
                   )}
                   {job.source === 'owner' && job.code && (
@@ -1014,16 +1081,26 @@ export default function TeamBoard({
                       submit={mutate}
                     />
                   )}
-                  {job.result && (
+                  {(result || investigation) && (
                     <details
                       ref={detail ? reportRef : undefined}
                       className="task-report"
                       data-review={review}
                     >
                       <summary>
-                        {review ? 'Read report & decide' : 'Read report'}
+                        {review
+                          ? 'Read report & decide'
+                          : investigation
+                            ? 'What was checked'
+                            : 'Read report'}
                       </summary>
-                      <p>{job.result}</p>
+                      {investigation && (
+                        <Evidence
+                          evidence={investigation.evidence}
+                          summary={investigation.summary}
+                        />
+                      )}
+                      {result && <p>{result}</p>}
                       {engineering && !job.code && (
                         <CodeRequest
                           id={job.id}
@@ -1045,6 +1122,19 @@ export default function TeamBoard({
                     </details>
                   )}
                   <div className="actions">
+                    {workspace &&
+                      current === 'blocked' &&
+                      investigation?.outcome === 'needs_owner' && (
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() =>
+                            workspace.go(apiCheck ? 'health' : 'sources')
+                          }
+                        >
+                          {apiCheck ? 'View monitoring' : 'View connections'}
+                        </button>
+                      )}
                     {runIds.has(runId) && (
                       <button
                         type="button"

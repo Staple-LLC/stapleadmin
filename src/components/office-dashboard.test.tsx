@@ -107,7 +107,11 @@ const team: Workforce = {
     { ...review, id: '14', title: 'Another report', state: 'approval' },
   ],
 };
-async function mount(features: TeamFeature[] = [], enabled = true) {
+async function mount(
+  features: TeamFeature[] = [],
+  enabled = true,
+  workforce = team,
+) {
   vi.mocked(api.features).mockResolvedValue({ features, enabled });
   vi.mocked(api.featureQA).mockResolvedValue(null);
   vi.stubGlobal(
@@ -120,7 +124,7 @@ async function mount(features: TeamFeature[] = [], enabled = true) {
   vi.mocked(api.office).mockResolvedValue({
     now,
     runs: [{ id: 'job-12', status: 'active' }],
-    workforce: team,
+    workforce,
   });
   vi.mocked(api.qaStatus).mockResolvedValue({
     tester: {
@@ -149,6 +153,47 @@ async function mount(features: TeamFeature[] = [], enabled = true) {
   return { root, doc, inbox, nav, get, client };
 }
 
+it('shows a closed monitoring check outside the inbox and opens its evidence directly', async () => {
+  const { get, doc } = await mount([], true, {
+    ...team,
+    jobs: [
+      {
+        ...review,
+        id: '22',
+        title: 'Check the morning priorities',
+        state: 'completed',
+        source: 'schedule',
+        result: null,
+        investigation: {
+          outcome: 'monitoring',
+          summary: 'No decision is due.',
+          nextStep: 'Check again tomorrow.',
+          evidence: [
+            {
+              source: 'Task board',
+              status: 'Checked',
+              checkedAt: now,
+              detail: 'No urgent tasks.',
+            },
+          ],
+        },
+      },
+    ],
+  });
+  expect(
+    get('hq-today').getByText(/0 awaiting review · 0 blocked/),
+  ).toBeTruthy();
+  fireEvent.click(
+    get('hq-summary').getByRole('button', {
+      name: /morning priorities.*Monitoring/,
+    }),
+  );
+  expect(doc.querySelector('.task-report[open]')?.textContent).toContain(
+    'No urgent tasks.',
+  );
+  expect(api.workforce).not.toHaveBeenCalled();
+});
+
 it('opens only the requested report and never submits an owner decision while navigating', async () => {
   const { inbox, root, doc, get } = await mount();
   expect(get('hq-live').getByText('Engineering task in progress')).toBeTruthy();
@@ -170,6 +215,54 @@ it('opens only the requested report and never submits an owner decision while na
   expect(doc.querySelector('.jobs .reason')?.textContent).toContain(
     'could not verify',
   );
+  expect(api.workforce).not.toHaveBeenCalled();
+});
+
+it('takes an access blocker from Today to its guidance and connection status without retrying', async () => {
+  const summary = 'GitHub Actions · Backend · The provider denied read access.';
+  const nextStep = 'Check Actions read access for this repository only.';
+  const { get, root, inbox } = await mount([], true, {
+    ...team,
+    jobs: [
+      {
+        ...review,
+        title: 'Check backend builds',
+        desk: 'engineering',
+        source: 'monitor',
+        state: 'blocked',
+        result: null,
+        reason: summary + ' ' + nextStep,
+        investigation: {
+          outcome: 'needs_owner',
+          summary,
+          nextStep,
+          evidence: [
+            {
+              checkId: 'backend-ci',
+              source: 'GitHub Actions · Backend',
+              status: 'Access denied',
+              checkedAt: now,
+              detail: summary,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  expect(get('hq-today').getByText('A source needs your help')).toBeTruthy();
+  expect(
+    inbox.getByRole('button', {
+      name: /Check backend builds.*Needs your input/,
+    }),
+  ).toBeTruthy();
+  fireEvent.click(get('hq-today').getByRole('button', { name: 'See why' }));
+  expect(root.dataset.view).toBe('task');
+  const board = get('workforce');
+  expect(board.getAllByText(/The provider denied read access/)).toHaveLength(1);
+  expect(board.getAllByText(/Check Actions read access/)).toHaveLength(1);
+  expect(board.getByText('Access denied')).toBeTruthy();
+  fireEvent.click(board.getByRole('button', { name: 'View connections' }));
+  expect(root.dataset.view).toBe('sources');
   expect(api.workforce).not.toHaveBeenCalled();
 });
 it('keeps unsent task text through switches, shows QA flags and never opts into alerts', async () => {

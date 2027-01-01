@@ -8,7 +8,13 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, it, expect, vi } from 'vitest';
-import type { CodeRun, OfficeMonitoring, TeamJob, Workforce } from '../lib/api';
+import type {
+  CodeRun,
+  Investigation,
+  OfficeMonitoring,
+  TeamJob,
+  Workforce,
+} from '../lib/api';
 import TeamBoard from './team-board';
 
 const action = vi.hoisted(() => vi.fn());
@@ -491,6 +497,180 @@ const coding: Workforce = {
   targets: [mobile, backend],
   jobs: [task],
 };
+const check: Investigation = {
+  outcome: 'inconclusive',
+  summary: 'No recent build was found.',
+  nextStep: 'Check again after the next build.',
+  evidence: [
+    {
+      source: 'Backend',
+      status: 'No runs',
+      checkedAt: at,
+      detail: '<b>No build status</b>',
+    },
+    {
+      source: 'Mobile',
+      status: 'Unavailable',
+      checkedAt: null,
+      detail: 'No data.',
+    },
+  ],
+};
+
+it('filters closed checks by finding and desk without offering an approval or retry', () => {
+  const closed: TeamJob = {
+    ...task,
+    id: '20',
+    state: 'completed',
+    source: 'schedule',
+    result: null,
+    reason: check.summary + ' ' + check.nextStep,
+    investigation: check,
+  };
+  mount({
+    ...coding,
+    jobs: [
+      closed,
+      {
+        ...closed,
+        id: '22',
+        desk: 'chief',
+        title: 'Check the queue',
+        investigation: { ...check, outcome: 'monitoring' },
+      },
+      example.jobs[2],
+    ],
+  });
+  expect(screen.queryByText(check.summary)).toBeNull();
+  expect(screen.queryByText(/awaiting your review/)).toBeNull();
+  const status = screen.getByLabelText('Filter task status');
+  fireEvent.change(status, { target: { value: 'inconclusive' } });
+  expect(screen.getByText(check.summary)).toBeTruthy();
+  expect(screen.getByText(/Check again after the next build/)).toBeTruthy();
+  expect(screen.queryByText('Check the queue')).toBeNull();
+  fireEvent.click(screen.getByText('What was checked'));
+  const evidence = screen.getByLabelText('Sources checked');
+  expect(evidence.textContent).toContain('No runs');
+  expect(evidence.querySelectorAll('time')).toHaveLength(1);
+  expect(evidence.querySelector('time')?.textContent).toBe('31 Dec, 09:00 MYT');
+  expect(evidence.textContent).toContain('<b>No build status</b>');
+  expect(evidence.querySelector('dd b')).toBeNull();
+  expect(screen.queryByText('Retry')).toBeNull();
+  expect(screen.queryByText('Review decision')).toBeNull();
+  fireEvent.change(status, { target: { value: 'monitoring' } });
+  expect(screen.getByText('Check the queue')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Filter task desk'), {
+    target: { value: 'engineering' },
+  });
+  expect(screen.getByText('No matching tasks.')).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it.each(['partial', 'verified'] as const)(
+  'shows a %s briefing topic once with a single summary and next step',
+  (outcome) => {
+    mount({
+      ...coding,
+      jobs: [
+        {
+          ...task,
+          id: '22',
+          title: 'Morning briefing',
+          desk: 'chief',
+          state: 'completed',
+          source: 'schedule',
+          investigation: { ...check, outcome },
+          result: 'Owner queue\n' + check.summary + ' ' + check.nextStep,
+        },
+      ],
+    });
+    fireEvent.change(screen.getByLabelText('Filter task status'), {
+      target: { value: outcome },
+    });
+    fireEvent.click(screen.getByText('What was checked'));
+    expect(screen.getByText('Owner queue')).toBeTruthy();
+    expect(screen.getAllByText(/No recent build was found/)).toHaveLength(1);
+    expect(
+      screen.getAllByText(/Check again after the next build/),
+    ).toHaveLength(1);
+  },
+);
+
+it.each(['', 'Engineering draft\n\nChief of Staff\n'])(
+  'keeps legacy partial reviews internal even after another draft (%s)',
+  (prefix) => {
+    const result = prefix + 'Partial review · I could not verify this claim.';
+    mount({ ...coding, jobs: [{ ...task, result }] });
+    fireEvent.click(screen.getByText('Read report & decide'));
+    expect(screen.getByText(/Partial review ·/)).toBeTruthy();
+    expect(screen.getByText('Request changes')).toBeTruthy();
+    expect(screen.queryByText('Create mobile issue')).toBeNull();
+    expect(screen.queryByText('Open backend draft PR')).toBeNull();
+    expect(screen.queryByText('Prepare a code change')).toBeNull();
+    expect(action).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps partial proposals internal while showing their evidence and separate report', () => {
+  const { update } = mount({
+    ...coding,
+    jobs: [
+      {
+        ...task,
+        reason: 'Separate context.',
+        investigation: { ...check, outcome: 'partial' },
+      },
+    ],
+  });
+  fireEvent.click(screen.getByText('Read report & decide'));
+  expect(screen.getByText(check.summary)).toBeTruthy();
+  expect(screen.getByText(task.result!)).toBeTruthy();
+  expect(screen.getByText('Separate context.')).toBeTruthy();
+  expect(screen.getByText('Request changes')).toBeTruthy();
+  expect(screen.queryByText('Create mobile issue')).toBeNull();
+  expect(screen.queryByText('Open backend draft PR')).toBeNull();
+  expect(screen.queryByText('Prepare a code change')).toBeNull();
+  update({
+    ...coding,
+    jobs: [{ ...task, investigation: { ...check, outcome: 'verified' } }],
+  });
+  expect(screen.getByText('Prepare a code change')).toBeTruthy();
+  expect(screen.getByText('Create mobile issue')).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('surfaces a genuine access blocker without suggesting a successful check', () => {
+  const blocker: TeamJob = {
+    ...task,
+    state: 'blocked',
+    source: 'monitor',
+    result: null,
+    investigation: {
+      outcome: 'needs_owner',
+      summary: 'The source is disconnected.',
+      nextStep: 'Reconnect the source.',
+      evidence: [],
+    },
+  };
+  mount({
+    ...coding,
+    jobs: [
+      blocker,
+      { ...blocker, id: '98', title: 'Old blocker', state: 'completed' },
+    ],
+  });
+  fireEvent.change(screen.getByLabelText('Filter task status'), {
+    target: { value: 'needs_owner' },
+  });
+  expect(screen.queryByText('Old blocker')).toBeNull();
+  expect(screen.getByText('Blocked · Needs your input')).toBeTruthy();
+  fireEvent.click(screen.getByText('What was checked'));
+  expect(screen.getByText('No source details available.')).toBeTruthy();
+  expect(screen.queryByText('Retry')).toBeNull();
+  expect(screen.queryByText('Read report & decide')).toBeNull();
+  expect(action).not.toHaveBeenCalled();
+});
+
 const passed: CodeRun = {
   ...backend,
   status: 'passed',
@@ -864,6 +1044,27 @@ it('never displays a different type of task as a monitoring report', () => {
   expect(
     screen.getAllByText('This task is no longer on the board.'),
   ).toHaveLength(2);
+});
+
+it('shows the linked investigation in Monitoring without treating a closed check as verified', () => {
+  mount(
+    {
+      ...monitoredTeam,
+      jobs: [
+        {
+          ...monitoringTask,
+          result: null,
+          reason: check.summary + ' ' + check.nextStep,
+          investigation: check,
+        },
+      ],
+    },
+    findings,
+  );
+  expect(screen.getByText('Engineering · Task #3 · Inconclusive')).toBeTruthy();
+  fireEvent.click(screen.getByText('Mobile errors'));
+  expect(screen.getByText(check.summary + ' ' + check.nextStep)).toBeTruthy();
+  expect(action).not.toHaveBeenCalled();
 });
 
 it.each(['blocked', 'approval', 'queued'] as const)(

@@ -8,7 +8,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type { OfficeMonitoring, TeamJob, WorkAction } from '../lib/api';
-import { desks, stages, time } from './team-labels';
+import { desks, taskLabel, taskNotes, time } from './team-labels';
 
 const levels = {
   alert: { order: 0, label: 'Alert', Icon: TriangleAlert },
@@ -21,6 +21,7 @@ type Check = OfficeMonitoring['checks'][number];
 
 function Reading({ check, job }: { check: Check; job?: TeamJob }) {
   const { Icon, label } = levels[check.status];
+  const notes = job && taskNotes(job);
   return (
     <details data-health={check.status} data-desk={check.desk}>
       <summary>
@@ -33,7 +34,7 @@ function Reading({ check, job }: { check: Check; job?: TeamJob }) {
               <>
                 {' '}
                 · Task #{check.taskId}
-                {job && ' · ' + stages[job.state]}
+                {job && ' · ' + taskLabel(job)}
               </>
             )}
           </small>
@@ -47,15 +48,25 @@ function Reading({ check, job }: { check: Check; job?: TeamJob }) {
             Checked {time.format(check.checkedAt)} MYT
           </time>
         )}
-        <p>{check.detail}</p>
+        {check.detail !== job?.investigation?.summary && <p>{check.detail}</p>}
         {check.status === 'alert' && !check.taskId && (
           <p>Review deferred by the daily limit or 24-hour cooldown.</p>
         )}
         {job ? (
           <div className="monitor-report">
             <h3>{job.title}</h3>
-            {job.reason && <p className="reason">{job.reason}</p>}
-            {job.result && <p>{job.result}</p>}
+            {notes?.reason && <p className="reason">{notes.reason}</p>}
+            {notes?.topic && (
+              <p>
+                <b>{notes.topic}</b>
+              </p>
+            )}
+            {job.investigation && (
+              <p>
+                {job.investigation.summary} {job.investigation.nextStep}
+              </p>
+            )}
+            {notes?.result && <p>{notes.result}</p>}
           </div>
         ) : (
           check.taskId && <p>This task is no longer on the board.</p>

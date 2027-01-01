@@ -11,7 +11,7 @@ import {
   ChartColumn,
   CheckCheck,
   ChevronRight,
-  CircleCheck,
+  History,
   CirclePause,
   ClipboardList,
   Clock3,
@@ -26,7 +26,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type { Desk, OfficeMonitoring, TeamJob, Workforce } from '../lib/api';
-import { desks, time } from './team-labels';
+import { desks, findingLabel, ownerProposal, time } from './team-labels';
 import { codePending } from './team-code';
 
 const pages = [
@@ -79,10 +79,8 @@ export type Workspace = {
 export const taskStage = (job: TeamJob) =>
   codePending(job.code) ? 'code' : job.state;
 export const awaitingOwner = (job: TeamJob) =>
-  !!job.result &&
-  job.source === 'owner' &&
+  ownerProposal(job) &&
   taskStage(job) === 'approval' &&
-  !job.decision &&
   job.code?.status !== 'draft';
 
 type Props = {
@@ -137,6 +135,7 @@ function JobLink({ job, open }: { job: TeamJob; open: Props['open'] }) {
           {desks[job.desk]} <span>{time.format(job.updatedAt)}</span>
         </small>
         <strong>{job.title}</strong>
+        {job.investigation && <small>{findingLabel(job)}</small>}
       </span>
       <span className="row-action" data-kind={stage}>
         {label}
@@ -259,6 +258,8 @@ export default function OfficeDashboard({
     groups[0];
   const [id, , empty] = group;
   const completed = sorted.filter((j) => j.state === 'completed');
+  const accessCheck =
+    lists.blocked[0]?.investigation?.outcome === 'needs_owner';
   const next = [...team.schedule].sort((a, b) => a.nextAt - b.nextAt)[0];
   const isOn = state === 'Enabled';
   const health =
@@ -331,13 +332,15 @@ export default function OfficeDashboard({
                   ? 'Review service alerts first'
                   : lists.approval.length
                     ? 'Your team needs a decision'
-                    : lists.blocked.length
-                      ? 'Some work has stopped'
-                      : live
-                        ? 'Your team is working'
-                        : isOn
-                          ? 'No decisions waiting'
-                          : 'Scheduled work is paused'}
+                    : accessCheck
+                      ? 'A source needs your help'
+                      : lists.blocked.length
+                        ? 'Some work has stopped'
+                        : live
+                          ? 'Your team is working'
+                          : isOn
+                            ? 'No decisions waiting'
+                            : 'Scheduled work is paused'}
               </strong>
               <p>
                 {alerts ? health + ' · ' : ''}
@@ -447,8 +450,8 @@ export default function OfficeDashboard({
           <section className="hq-card">
             <div className="panel-title">
               <h2>
-                <CircleCheck size={19} aria-hidden />
-                Recently completed
+                <History size={19} aria-hidden />
+                Recently closed
               </h2>
               <button className="jump" onClick={() => open('completed')}>
                 View all <ArrowRight size={15} aria-hidden />
@@ -459,7 +462,7 @@ export default function OfficeDashboard({
             ))}
             {!completed.length && (
               <p className="summary-empty">
-                Completed tasks from the last 30 days will appear here.
+                Closed tasks from the last 30 days will appear here.
               </p>
             )}
           </section>
